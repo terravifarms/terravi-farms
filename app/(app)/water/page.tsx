@@ -16,7 +16,7 @@ export default async function Water() {
     db.from('profiles').select('id, full_name'),
   ]);
   const birds = (rooms ?? []).reduce((t: number, r: { birds: number }) => t + r.birds, 0);
-  const name = new Map(people?.map((p) => [p.id, p.full_name]));
+  const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const used = (use ?? []).filter((u) => u.read_on === today()).reduce((t, u) => t + (u.used_litres ?? 0), 0);
   return (
     <>
@@ -36,7 +36,7 @@ export default async function Water() {
       <div className="two">
         {tanks?.map((t) => {
           const last = use?.find((u) => u.tank_id === t.id);
-          const low = last && last.level_pct <= t.low_pct;
+          const low = last?.level_pct != null && last.level_pct <= t.low_pct;
           return (
             <section className="card" key={t.id}>
               <h2>

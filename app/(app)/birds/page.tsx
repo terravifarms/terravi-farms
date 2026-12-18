@@ -17,7 +17,7 @@ export default async function Birds({ searchParams }: { searchParams: Promise<{ 
     db.from('daily_bird_records').select('*').eq('record_date', date),
     db.from('profiles').select('id, full_name'),
   ]);
-  const name = new Map(people?.map((p) => [p.id, p.full_name]));
+  const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const rooms = (data ?? []) as {
     room_id: number;
     room_code: string;

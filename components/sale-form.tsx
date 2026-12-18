@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { State } from '@/lib/actions';
 import { cedis, cratesFor, num, suggestBonus, today } from '@/lib/format';
+import type { Enum } from '@/lib/database';
 import type { SaleEntry } from '@/lib/offline/entries';
 import { SIGNED_OUT_TEXT, useUnsent } from '@/lib/offline/use-unsent';
 import { safeRefresh } from '@/lib/refresh';
@@ -44,7 +45,7 @@ export function SaleForm({
     purposeNote: '',
     note: '',
     paid: '',
-    method: 'cash',
+    method: 'cash' as Enum<'pay_method'>,
     reference: '',
   };
   const [f, setF] = useState(first);

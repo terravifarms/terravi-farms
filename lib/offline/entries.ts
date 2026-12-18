@@ -1,5 +1,6 @@
 // What each queued record holds, and how a form becomes one.
 // Kept apart from send.ts so the checks run without a browser (lib/offline/entries.test.ts).
+import type { Enum } from '../database';
 
 export type EggEntry = {
   room_id: number;
@@ -27,12 +28,12 @@ export type SaleEntry = {
   customer: number | null;
   buyer: string;
   collectedBy: string;
-  purpose: string;
+  purpose: Enum<'sale_purpose'>;
   purposeNote: string;
   note: string;
   items: { size_id: number | null; crates: number; loose_eggs: number; bonus_crates: number; price: number | null }[];
   paid: number | null;
-  method: string;
+  method: Enum<'pay_method'>;
   reference: string;
 };
 

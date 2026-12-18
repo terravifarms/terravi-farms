@@ -19,7 +19,7 @@ export default async function StockCard({ params }: { params: Promise<{ id: stri
   ]);
   if (!i) notFound();
   let bal = 0;
-  const name = new Map(people?.map((p) => [p.id, p.full_name]));
+  const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   return (
     <>
       <Head title={`Stock card: ${i.name}`}>

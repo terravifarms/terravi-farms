@@ -41,7 +41,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
       </Field>
     </>
   );
-  const named = (sizes ?? []).filter((z) => z.id);
+  const named = (sizes ?? []).filter((z): z is typeof z & { id: number } => z.id != null);
   return (
     <>
       <Head title="Egg stock">
@@ -110,7 +110,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
                 <tr key={z.name}>
                   <td>{z.name}</td>
                   <td className="n">
-                    <Crates eggs={z.eggs} />
+                    <Crates eggs={z.eggs ?? 0} />
                   </td>
                 </tr>
               ))}

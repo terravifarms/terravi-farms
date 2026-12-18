@@ -195,11 +195,11 @@ export function EggBook({
                         if (!e) return null;
                         return (
                           <span key={sl.id}>
-                            {sl.label}: {names[e.recorded_by ?? ''] ?? 'System'} {clock(e.created_at!)}
+                            {sl.label}: {names[e.recorded_by ?? ''] ?? 'System'} {clock(e.created_at)}
                             {e.updated_by && (
                               <>
                                 {' '}
-                                · changed by {names[e.updated_by] ?? 'System'} {clock(e.updated_at!)}
+                                · changed by {names[e.updated_by] ?? 'System'} {clock(e.updated_at)}
                               </>
                             )}
                           </span>

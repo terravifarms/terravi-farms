@@ -42,7 +42,7 @@ export default async function Statement({ params }: { params: Promise<{ id: stri
         <PrintButton />
       </Head>
       <div className="stats">
-        <Stat label="Owes now" tone={c.balance > 0 ? 'warn' : undefined}>
+        <Stat label="Owes now" tone={Number(c.balance) > 0 ? 'warn' : undefined}>
           {cedis(c.balance)}
         </Stat>
         <Stat label="Crates taken">{num(c.crates_taken)}</Stat>

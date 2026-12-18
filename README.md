@@ -63,6 +63,8 @@ On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/test
 | `app/(app)/` | One folder per screen. Admin: dashboard, summary, activity (who did what), reports, settings. Staff: today. Both: eggs, birds, stock, sales, payments, customers, supplies, water, account |
 | `components/` | The egg book, sale form, live updates, chart and forms |
 | `lib/actions.ts` | Everything the screens can save, apart from the records below |
+| `lib/database.types.ts` | Table and function types, written by `npm run db:types` after every migration. Never edit by hand |
+| `lib/database.ts` | The types the app uses: the generated ones, with null allowed in function arguments and the shapes of the dashboard and summary |
 | `lib/offline/` | Egg counts, bird records, tank readings and new sales. Kept on the device (IndexedDB) and sent when the network returns |
 | `lib/auth.ts` | The two jobs, and which screens each one sees |
 | `supabase/migrations/` | Tables, farm rules, and access rules |

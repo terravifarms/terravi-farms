@@ -62,7 +62,7 @@ export default async function Settings() {
                     <input name="full_name" defaultValue={u.full_name} required />
                   </Field>
                   <Field label="Username">
-                    <input name="username" defaultValue={u.username} autoCapitalize="none" required />
+                    <input name="username" defaultValue={u.username ?? ''} autoCapitalize="none" required />
                   </Field>
                   <Field label="Job">
                     <Jobs v={u.role} />

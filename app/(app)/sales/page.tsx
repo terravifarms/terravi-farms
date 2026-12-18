@@ -30,14 +30,15 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
         ? sel.eq('status', 'awaiting_payment')
         : sel.gte('sale_date', `${month}-01`).lt('sale_date', next);
   const [{ data: sales }, { data: people }] = await Promise.all([sel, db.from('profiles').select('id, full_name')]);
-  const name = new Map(people?.map((p) => [p.id, p.full_name]));
+  const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const ids = (sales ?? []).map((s) => s.id);
   const { data: items } = ids.length
     ? await db.from('sale_items').select('*, egg_sizes(name)').in('sale_id', ids)
     : { data: [] };
   const write = true;
   const live = (sales ?? []).filter((s) => s.status !== 'void');
-  const sum = (k: string) => live.reduce((t, s) => t + Number(s[k] ?? 0), 0);
+  const sum = (k: 'bonus_crates' | 'crates' | 'total_amount' | 'owing') =>
+    live.reduce((t, s) => t + Number(s[k] ?? 0), 0);
   return (
     <>
       <Head title="Egg sales">
@@ -185,7 +186,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
                                   </Field>
                                 </ActionForm>
                               ))}
-                          {(s.unpriced || s.owing > 0) && (
+                          {(s.unpriced || Number(s.owing) > 0) && (
                             <ActionForm action={recordPayment} button="Record payment">
                               <input type="hidden" name="sale_id" value={s.id} />
                               <Field label="Amount (GH₵)">

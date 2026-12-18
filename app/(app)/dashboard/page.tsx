@@ -37,7 +37,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       .limit(5),
   ]);
   if (error) throw new Error(error.message);
-  const name = new Map(people?.map((p) => [p.id, p.full_name]));
+  const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const list = (rooms ?? []) as {
     room_id: number;
     room_code: string;

@@ -12,7 +12,7 @@ export default async function Payments() {
     db.from('payments').select('*, customers(name), sales(buyer_name)').order('id', { ascending: false }).limit(200),
     db.from('profiles').select('id, full_name'),
   ]);
-  const name = new Map(people?.map((p) => [p.id, p.full_name]));
+  const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const wait = (data ?? []).filter((p) => p.status === 'reported');
   const who = (p: { customers: unknown; sales: unknown }) =>
     (p.customers as { name: string } | null)?.name ?? (p.sales as { buyer_name: string } | null)?.buyer_name ?? 'Buyer';

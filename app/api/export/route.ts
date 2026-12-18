@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getMe, navFor } from '@/lib/auth';
+import type { Database } from '@/lib/database';
 import { createClient } from '@/lib/supabase/server';
 
 // CSV opens straight in Excel. The signed-in user's access rules apply to every row.
-const REPORTS: Record<string, { from: string; date?: string; cols: string; admin?: boolean }> = {
+type Source = keyof Database['public']['Tables'] | keyof Database['public']['Views'];
+const REPORTS: Record<string, { from: Source; date?: string; cols: string; admin?: boolean }> = {
   sales: {
     from: 'v_sales',
     date: 'sale_date',
@@ -62,7 +64,8 @@ export async function GET(req: NextRequest) {
   for (let at = 0; ; at += 1000) {
     // Supabase returns at most 1,000 rows at a time
     let q = db
-      .from(r.from)
+      // One query for tables and views alike. The names are checked where REPORTS is written.
+      .from(r.from as keyof Database['public']['Views'])
       .select(r.cols)
       .range(at, at + 999);
     const from = ok(p.get('from'));

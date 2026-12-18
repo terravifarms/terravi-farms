@@ -5,6 +5,8 @@ import { redirect } from 'next/navigation';
 import { createClient as createPlainClient } from '@supabase/supabase-js';
 import { createAdminClient, createClient } from './supabase/server';
 import { getMe, isBoss } from './auth';
+import { Constants, type Enum } from './database';
+import type { TablesInsert } from './database.types';
 import { today } from './format';
 
 export type State = { ok: boolean; message: string } | null;
@@ -17,6 +19,17 @@ const number = (f: FormData, k: string) => {
 const int = (f: FormData, k: string) => {
   const v = number(f, k);
   return v == null ? 0 : Math.trunc(v);
+};
+/** Text the form always sends. If it is missing, the database refuses the blank with its own message. */
+const need = (f: FormData, k: string) => text(f, k) ?? '';
+/** A date field. The forms always send one; today is the safe fallback. */
+const date = (f: FormData, k = 'date') => text(f, k) ?? today();
+/** For a change: a blank field leaves the saved value as it is. */
+const keep = (f: FormData, k: string) => text(f, k) ?? undefined;
+/** One of the database's fixed lists, such as the payment methods. Anything else gives null. */
+const pick = <E extends keyof typeof Constants.public.Enums>(f: FormData, k: string, list: E) => {
+  const v = text(f, k);
+  return (Constants.public.Enums[list] as readonly string[]).includes(v ?? '') ? (v as Enum<E>) : null;
 };
 
 function result(error: { message: string; code?: string } | null, done: string): State {
@@ -66,12 +79,14 @@ export async function addTreatment(_: State, f: FormData): Promise<State> {
   if (item_id && !product_name)
     product_name = (await db.from('items').select('name').eq('id', item_id).single()).data?.name ?? null;
   if (!product_name) return { ok: false, message: 'Choose or type the product.' };
+  const kind = pick(f, 'kind', 'treatment_kind');
+  if (!kind) return { ok: false, message: 'Choose the kind of treatment.' };
   return result(
     (
       await db.from('treatments').insert({
         flock_id: int(f, 'flock_id'),
-        treatment_date: text(f, 'date'),
-        kind: text(f, 'kind'),
+        treatment_date: date(f),
+        kind,
         item_id,
         product_name,
         dose: text(f, 'dose'),
@@ -89,7 +104,7 @@ export async function moveBirds(_: State, f: FormData): Promise<State> {
       await db.rpc('move_birds', {
         p_from: int(f, 'from'),
         p_to: int(f, 'to'),
-        p_date: text(f, 'date'),
+        p_date: date(f),
         p_birds: int(f, 'birds'),
         p_note: text(f, 'note'),
       })
@@ -105,7 +120,7 @@ export async function gradeEggs(_: State, f: FormData): Promise<State> {
   return result(
     (
       await db.from('egg_gradings').insert({
-        graded_on: text(f, 'date'),
+        graded_on: date(f),
         size_id: int(f, 'size_id'),
         eggs: int(f, 'crates') * size + int(f, 'loose'),
       })
@@ -117,12 +132,14 @@ export async function adjustEggs(_: State, f: FormData): Promise<State> {
   const db = await createClient();
   const eggs =
     (int(f, 'crates') * (int(f, 'crate_size') || 30) + int(f, 'loose')) * (f.get('direction') === 'out' ? -1 : 1);
+  const reason = pick(f, 'reason', 'adjust_reason');
+  if (!reason) return { ok: false, message: 'Choose the reason for the change.' };
   return result(
     (
       await db.from('egg_adjustments').insert({
-        adjust_date: text(f, 'date'),
+        adjust_date: date(f),
         eggs,
-        reason: text(f, 'reason'),
+        reason,
         note: text(f, 'note') ?? '',
         size_id: number(f, 'size_id'),
       })
@@ -169,7 +186,7 @@ export async function recordPayment(_: State, f: FormData): Promise<State> {
         p_customer: number(f, 'customer_id'),
         p_sale: number(f, 'sale_id'),
         p_amount: number(f, 'amount'),
-        p_method: text(f, 'method'),
+        p_method: pick(f, 'method', 'pay_method'),
         p_reference: text(f, 'reference'),
       })
     ).error,
@@ -188,8 +205,9 @@ export async function saveCustomer(_: State, f: FormData): Promise<State> {
   const db = await createClient();
   const me = await getMe();
   const id = number(f, 'id');
-  const row: Record<string, unknown> = {
-    name: text(f, 'name'),
+  if (!text(f, 'name')) return { ok: false, message: "Enter the customer's name." };
+  const row: TablesInsert<'customers'> = {
+    name: need(f, 'name'),
     phone: text(f, 'phone'),
     type: text(f, 'type') ?? 'retailer',
     note: text(f, 'note'),
@@ -209,13 +227,15 @@ export async function saveCustomer(_: State, f: FormData): Promise<State> {
 // ---------------------------------------------------------------- supplies and water
 export async function moveItem(_: State, f: FormData): Promise<State> {
   const db = await createClient();
+  const direction = pick(f, 'direction', 'move_direction');
+  if (!direction) return { ok: false, message: 'Choose in, out or count correction.' };
   return result(
     (
       await db.from('item_movements').insert({
         item_id: int(f, 'item_id'),
-        move_date: text(f, 'date'),
-        direction: text(f, 'direction'),
-        quantity: number(f, 'quantity'),
+        move_date: date(f),
+        direction,
+        quantity: number(f, 'quantity') ?? 0,
         particulars: text(f, 'particulars'),
         room_id: number(f, 'room_id'),
         supplier: text(f, 'supplier'),
@@ -231,9 +251,12 @@ export async function moveItem(_: State, f: FormData): Promise<State> {
 export async function saveItem(_: State, f: FormData): Promise<State> {
   const db = await createClient();
   const id = number(f, 'id');
+  const category = pick(f, 'category', 'item_category');
+  if (!category) return { ok: false, message: 'Choose what kind of item it is.' };
+  if (!text(f, 'name')) return { ok: false, message: "Enter the item's name." };
   const row = {
-    name: text(f, 'name'),
-    category: text(f, 'category'),
+    name: need(f, 'name'),
+    category,
     unit: text(f, 'unit') ?? 'unit',
     cost_price: number(f, 'cost_price'),
     min_level: number(f, 'min_level') ?? 0,
@@ -245,11 +268,12 @@ export async function saveItem(_: State, f: FormData): Promise<State> {
   );
 }
 export async function saveTank(_: State, f: FormData): Promise<State> {
+  if (!text(f, 'name')) return { ok: false, message: "Enter the tank's name." };
   const db = await createClient();
   return result(
     (
       await db.from('water_tanks').insert({
-        name: text(f, 'name'),
+        name: need(f, 'name'),
         capacity_litres: int(f, 'capacity_litres'),
         low_pct: int(f, 'low_pct') || 25,
         serves: text(f, 'serves'),
@@ -263,7 +287,7 @@ export async function saveTank(_: State, f: FormData): Promise<State> {
 export async function ackAlert(f: FormData) {
   const me = await getMe();
   const db = await createClient();
-  if (me) await db.from('alert_acks').insert({ alert_key: text(f, 'key'), acked_by: me.id });
+  if (me) await db.from('alert_acks').insert({ alert_key: need(f, 'key'), acked_by: me.id });
   revalidatePath('/dashboard');
 }
 export async function saveSettings(_: State, f: FormData): Promise<State> {
@@ -296,8 +320,8 @@ export async function savePrice(_: State, f: FormData): Promise<State> {
       await db.from('egg_prices').upsert(
         {
           size_id: int(f, 'size_id'),
-          low_price: number(f, 'low_price'),
-          high_price: number(f, 'high_price'),
+          low_price: number(f, 'low_price') ?? 0,
+          high_price: number(f, 'high_price') ?? 0,
           effective_from: today(),
         },
         { onConflict: 'size_id,effective_from' },
@@ -330,16 +354,19 @@ export async function addRoom(_: State, f: FormData): Promise<State> {
 export async function placeFlock(_: State, f: FormData): Promise<State> {
   const db = await createClient();
   const room_id = int(f, 'room_id');
-  const placed = text(f, 'date_placed') ?? today();
+  const placed = date(f, 'date_placed');
+  const stage = pick(f, 'stage', 'flock_stage');
+  if (!stage) return { ok: false, message: 'Choose the stage: brooding, growing or laying.' };
+  if (!text(f, 'batch_code')) return { ok: false, message: 'Enter the batch code.' };
   const { error } = await db.from('flocks').insert({
     room_id,
-    batch_code: text(f, 'batch_code'),
+    batch_code: need(f, 'batch_code'),
     breed: text(f, 'breed'),
     source: text(f, 'source'),
     date_placed: placed,
     count_date: placed,
     age_days_at_placement: int(f, 'age_days'),
-    stage: text(f, 'stage'),
+    stage,
     starting_birds: int(f, 'birds'),
   });
   if (!error) await db.from('rooms').update({ status: 'occupied' }).eq('id', room_id);
@@ -363,10 +390,10 @@ export async function updateFlock(_: State, f: FormData): Promise<State> {
       await db
         .from('flocks')
         .update({
-          batch_code: text(f, 'batch_code'),
+          batch_code: keep(f, 'batch_code'),
           breed: text(f, 'breed'),
           source: text(f, 'source'),
-          stage: text(f, 'stage'),
+          stage: pick(f, 'stage', 'flock_stage') ?? undefined,
         })
         .eq('id', id)
     ).error,
@@ -400,7 +427,7 @@ export async function addUser(_: State, f: FormData): Promise<State> {
       await db
         .from('profiles')
         .update({
-          role: text(f, 'role') ?? 'staff',
+          role: pick(f, 'role', 'user_role') ?? 'staff',
           phone: text(f, 'phone'),
           active: true,
           must_change_password: true,
@@ -421,7 +448,7 @@ export async function updateUser(_: State, f: FormData): Promise<State> {
   if (id === me.id) return { ok: false, message: 'Change your own login on the My account page.' };
   const { data: target } = await db.from('profiles').select('username').eq('id', id).maybeSingle();
   if (!target) return { ok: false, message: 'Person not found.' };
-  const username = (text(f, 'username') ?? target.username).toLowerCase();
+  const username = (text(f, 'username') ?? target.username ?? '').toLowerCase();
   const password = String(f.get('password') ?? '');
   const bad = badName(username);
   if (bad) return { ok: false, message: bad };
@@ -440,9 +467,9 @@ export async function updateUser(_: State, f: FormData): Promise<State> {
   const { error } = await db
     .from('profiles')
     .update({
-      full_name: text(f, 'full_name'),
+      full_name: keep(f, 'full_name'),
       username,
-      role: text(f, 'role'),
+      role: pick(f, 'role', 'user_role') ?? undefined,
       active: f.get('active') === 'on',
       can_confirm_payments: f.get('can_confirm_payments') === 'on',
       ...(password ? { must_change_password: true } : {}),

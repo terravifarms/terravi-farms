@@ -18,7 +18,7 @@
     "db:start": "npx supabase start",
     "db:stop": "npx supabase stop",
     "db:reset": "npx supabase db reset",
-    "db:types": "npx supabase gen types typescript --local > lib/database.types.ts"
+    "db:types": "npx supabase gen types typescript --local > lib/database.types.ts && prettier --write lib/database.types.ts"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

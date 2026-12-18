@@ -23,11 +23,14 @@ export const pct = (n: number | null | undefined) => (n == null ? '–' : `${Num
 export const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '–');
 
 const accra = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Accra', ...o });
-export const clock = (iso: string) => accra({ hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-export const stamp = (iso: string) =>
-  accra({ day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(
-    new Date(iso),
-  );
+export const clock = (iso: string | null | undefined) =>
+  iso ? accra({ hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '–';
+export const stamp = (iso: string | null | undefined) =>
+  iso
+    ? accra({ day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(
+        new Date(iso),
+      )
+    : '–';
 
 /** Today at the farm as YYYY-MM-DD (Ghana is on UTC all year). */
 export const today = () => new Date().toISOString().slice(0, 10);
