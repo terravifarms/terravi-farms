@@ -57,29 +57,8 @@ export async function logout() {
 }
 
 // ---------------------------------------------------------------- birds
-export async function saveBirds(_: State, f: FormData): Promise<State> {
-  const db = await createClient();
-  const flock_id = int(f, 'flock_id');
-  const record_date = text(f, 'date') ?? today();
-  const row = {
-    mortality: int(f, 'mortality'),
-    culls: int(f, 'culls'),
-    feed_kg: number(f, 'feed_kg'),
-    note: text(f, 'note'),
-    mortality_cause: text(f, 'mortality_cause'),
-    change_reason: text(f, 'change_reason'),
-  };
-  const { data: old } = await db
-    .from('daily_bird_records')
-    .select('id')
-    .eq('flock_id', flock_id)
-    .eq('record_date', record_date)
-    .maybeSingle();
-  if (!old)
-    return result((await db.from('daily_bird_records').insert({ flock_id, record_date, ...row })).error, 'Saved');
-  const { data, error } = await db.from('daily_bird_records').update(row).eq('id', old.id).select('id');
-  return result(error ?? (data?.length ? null : { message: 'You are not allowed to do that.' }), 'Updated');
-}
+// Egg counts, daily bird records, tank readings and new sales are not here. They are saved through the
+// offline queue (lib/offline/), so they can be typed without network and sent later.
 export async function addTreatment(_: State, f: FormData): Promise<State> {
   const db = await createClient();
   const item_id = number(f, 'item_id');
@@ -161,41 +140,6 @@ export async function closeDay(_: State, f: FormData): Promise<State> {
 }
 
 // ---------------------------------------------------------------- sales and payments
-export type SaleInput = {
-  customer: number | null;
-  buyer: string;
-  collectedBy: string;
-  purpose: string;
-  purposeNote: string;
-  note: string;
-  items: { size_id: number | null; crates: number; loose_eggs: number; bonus_crates: number; price: number | null }[];
-  paid: number | null;
-  method: string;
-  reference: string;
-};
-export async function createSale(s: SaleInput): Promise<State> {
-  const db = await createClient();
-  const { data: id, error } = await db.rpc('create_sale', {
-    p_customer: s.customer,
-    p_buyer: s.buyer,
-    p_collected_by: s.collectedBy,
-    p_purpose: s.purpose,
-    p_purpose_note: s.purposeNote,
-    p_note: s.note,
-    p_items: s.items,
-    p_paid: s.paid,
-    p_method: s.paid ? s.method : null,
-    p_reference: s.reference,
-  });
-  if (error) return result(error, '');
-  const { data: sale } = await db.from('sales').select('status').eq('id', id).single();
-  return result(
-    null,
-    sale?.status === 'released'
-      ? `Sale ${id} saved. The eggs can go.`
-      : `Sale ${id} saved. Do NOT release the eggs yet: payment is not confirmed.`,
-  );
-}
 export async function releaseSale(_: State, f: FormData): Promise<State> {
   const db = await createClient();
   return result(
@@ -312,20 +256,6 @@ export async function saveTank(_: State, f: FormData): Promise<State> {
       })
     ).error,
     'Tank added',
-  );
-}
-export async function readTank(_: State, f: FormData): Promise<State> {
-  const db = await createClient();
-  return result(
-    (
-      await db.from('tank_readings').insert({
-        tank_id: int(f, 'tank_id'),
-        level_litres: int(f, 'level_litres'),
-        refill_litres: int(f, 'refill_litres'),
-        note: text(f, 'note'),
-      })
-    ).error,
-    'Reading saved',
   );
 }
 

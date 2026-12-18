@@ -1,8 +1,10 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
+import { Unsent } from '@/components/unsent';
 import { clock, cratesText, num, pct } from '@/lib/format';
+import type { EggEntry } from '@/lib/offline/entries';
+import { SIGNED_OUT_TEXT, WAITING_TEXT, useUnsent } from '@/lib/offline/use-unsent';
 import { safeRefresh } from '@/lib/refresh';
 
 export type Room = {
@@ -27,21 +29,7 @@ export type Entry = {
   updated_at?: string;
 };
 type Cell = { eggs: string; broken: string };
-type Queued = {
-  room_id: number;
-  slot_id: number;
-  date: string;
-  eggs: number;
-  broken: number;
-  id?: number;
-  reason?: string;
-  label: string;
-  error?: string;
-};
-
 const key = (room: number, slot: number) => `${room}:${slot}`;
-const lost = (e: { message: string } | null) =>
-  !!e && (!navigator.onLine || /fetch|network|load failed/i.test(e.message));
 
 /** The egg collection book. Each room is a column with its bird count in brackets, as on paper. */
 export function EggBook({
@@ -65,87 +53,14 @@ export function EggBook({
   names?: Record<string, string>;
 }) {
   const router = useRouter();
-  const store = `terravi-unsent-${userId}`;
+  const { save: keepAndSend } = useUnsent(userId);
   const blocks = useMemo(() => [...new Set(rooms.map((r) => r.block_code))], [rooms]);
   const [block, setBlock] = useState(blocks[0] ?? '');
   const [draft, setDraft] = useState<Record<string, Cell>>({});
-  const [queue, setQueue] = useState<Queued[]>([]);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const sending = useRef(false); // never send the same entry twice at once
   const saved = useMemo(() => new Map(entries.map((e) => [key(e.room_id, e.slot_id), e])), [entries]);
-
-  const keep = useCallback(
-    (q: Queued[]) => {
-      setQueue(q);
-      try {
-        localStorage.setItem(store, JSON.stringify(q));
-      } catch {
-        /* private window */
-      }
-    },
-    [store],
-  );
-  const read = useCallback((): Queued[] => {
-    try {
-      return JSON.parse(localStorage.getItem(store) ?? '[]');
-    } catch {
-      return [];
-    }
-  }, [store]);
-
-  const send = useCallback(async (list: Queued[]) => {
-    const db = createClient();
-    const left: Queued[] = [];
-    let done = 0;
-    let offline = false;
-    for (const q of list) {
-      if (offline) {
-        left.push(q);
-        continue;
-      }
-      const row = { eggs: q.eggs, broken: q.broken, change_reason: q.reason || null };
-      const { data, error } = q.id
-        ? await db.from('egg_collections').update(row).eq('id', q.id).select('id')
-        : await db
-            .from('egg_collections')
-            .insert({ room_id: q.room_id, slot_id: q.slot_id, collect_date: q.date, ...row })
-            .select('id');
-      if (lost(error)) {
-        offline = true;
-        left.push(q);
-      } else if (error?.code === '23505')
-        left.push({ ...q, error: 'Someone already entered this. Check the figure, then remove this one.' });
-      else if (error || !data?.length)
-        left.push({ ...q, error: error?.message ?? 'You are not allowed to change this entry.' });
-      else done++;
-    }
-    return { left, done, offline };
-  }, []);
-
-  const retry = useCallback(async () => {
-    if (sending.current) return;
-    const list = read();
-    if (!list.some((q) => !q.error)) {
-      setQueue(list);
-      return;
-    }
-    sending.current = true;
-    const r = await send(list.filter((q) => !q.error));
-    sending.current = false;
-    keep([...list.filter((q) => q.error), ...r.left]);
-    if (r.done) void safeRefresh(router);
-  }, [read, send, keep, router]);
-  useEffect(() => {
-    void retry();
-    window.addEventListener('online', retry);
-    const t = setInterval(retry, 20_000);
-    return () => {
-      window.removeEventListener('online', retry);
-      clearInterval(t);
-    };
-  }, [retry]);
 
   const value = (room: number, slot: number): Cell => {
     const k = key(room, slot);
@@ -171,15 +86,11 @@ export function EggBook({
       setNote({ ok: false, text: 'Give a reason for changing a past record.' });
       return;
     }
-    if (sending.current) {
-      setNote({ ok: false, text: 'Still sending earlier entries. Try again in a moment.' });
-      return;
-    }
     setBusy(true);
-    const list: Queued[] = changes.map(([k, c]) => {
+    const list = changes.map(([k, c]) => {
       const [room_id, slot_id] = k.split(':').map(Number);
       const s = saved.get(k);
-      return {
+      const payload: EggEntry = {
         room_id,
         slot_id,
         date,
@@ -187,26 +98,28 @@ export function EggBook({
         broken: Number(c.broken || 0),
         id: s?.id,
         reason: s ? reason.trim() : undefined,
-        label: `${rooms.find((r) => r.room_id === room_id)?.room_code}, ${slots.find((x) => x.id === slot_id)?.label}`,
       };
+      const where = `${rooms.find((r) => r.room_id === room_id)?.room_code}, ${slots.find((x) => x.id === slot_id)?.label}`;
+      return { kind: 'eggs' as const, label: `${where}: ${payload.eggs} eggs, ${payload.broken} broken`, payload };
     });
-    const before = read();
-    keep([...before, ...list]); // on the phone first, so nothing is lost
-    sending.current = true;
-    const r = await send(list);
-    sending.current = false;
-    keep([...before, ...r.left]);
-    setDraft({});
-    setReason('');
-    setBusy(false);
-    setNote(
-      r.offline
-        ? { ok: false, text: 'No network. Saved on this phone and will be sent when the network returns.' }
-        : r.left.length
-          ? { ok: false, text: `${r.done} saved, ${r.left.length} not accepted. See the list above.` }
-          : { ok: true, text: `${r.done} ${r.done === 1 ? 'entry' : 'entries'} saved` },
-    );
-    if (r.done) void safeRefresh(router);
+    try {
+      // Kept on this device first, so nothing is lost, then sent.
+      const r = await keepAndSend(list);
+      setDraft({});
+      setReason('');
+      setNote(
+        r.status === 'sent'
+          ? { ok: true, text: `${list.length} ${list.length === 1 ? 'entry' : 'entries'} saved` }
+          : r.status === 'refused'
+            ? { ok: false, text: `${r.sent} saved, ${r.errors.length} not accepted. See the list above.` }
+            : { ok: false, text: r.signedOut ? SIGNED_OUT_TEXT : WAITING_TEXT },
+      );
+      if (r.status !== 'waiting' || r.sent) void safeRefresh(router);
+    } catch {
+      setNote({ ok: false, text: 'This device could not keep the entries. Nothing was saved. Try again.' });
+    } finally {
+      setBusy(false);
+    }
   }
 
   const shown = rooms.filter((r) => r.block_code === block);
@@ -214,23 +127,7 @@ export function EggBook({
   const all = rooms.reduce((t, r) => t + sum(r.room_id, 'eggs'), 0);
   return (
     <>
-      {queue.length > 0 && (
-        <section className="unsent">
-          <b>Not yet sent ({queue.length})</b>
-          <ul>
-            {queue.map((q, i) => (
-              <li key={i}>
-                {q.label}: {q.eggs} eggs, {q.broken} broken {q.error && <em>{q.error}</em>}{' '}
-                {q.error && (
-                  <button className="link" onClick={() => keep(queue.filter((_, j) => j !== i))}>
-                    Remove
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <Unsent user={userId} kinds={['eggs']} />
       <div className="tabs" role="tablist" aria-label="Block">
         {blocks.map((b) => (
           <button key={b} role="tab" aria-selected={b === block} onClick={() => setBlock(b)}>

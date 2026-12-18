@@ -1,7 +1,11 @@
 'use client';
 import { useState, useTransition } from 'react';
-import { createSale, type State } from '@/lib/actions';
-import { cedis, cratesFor, num, suggestBonus } from '@/lib/format';
+import { useRouter } from 'next/navigation';
+import type { State } from '@/lib/actions';
+import { cedis, cratesFor, num, suggestBonus, today } from '@/lib/format';
+import type { SaleEntry } from '@/lib/offline/entries';
+import { SIGNED_OUT_TEXT, useUnsent } from '@/lib/offline/use-unsent';
+import { safeRefresh } from '@/lib/refresh';
 
 export type Size = { id: number; name: string; low: number; high: number };
 export type Cust = { id: number; name: string; credit_allowed: boolean };
@@ -15,6 +19,7 @@ const PURPOSE = {
 } as const;
 
 export function SaleForm({
+  user,
   sizes,
   customers,
   bonusPct,
@@ -22,6 +27,8 @@ export function SaleForm({
   stock,
   crateSize,
 }: {
+  /** The login typing the sale. A sale typed without network waits on this device under this login. */
+  user: string;
   sizes: Size[];
   customers: Cust[];
   bonusPct: number;
@@ -44,6 +51,8 @@ export function SaleForm({
   const [lines, setLines] = useState<Line[]>([{ ...blank }]);
   const [state, setState] = useState<State>(null);
   const [busy, start] = useTransition();
+  const router = useRouter();
+  const { save } = useUnsent(user);
   const put = (k: keyof typeof first, v: string) => setF((x) => ({ ...x, [k]: v }));
   const edit = (i: number, p: Partial<Line>) =>
     setLines((all) =>
@@ -72,29 +81,45 @@ export function SaleForm({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     start(async () => {
+      const sale: SaleEntry = {
+        ...f,
+        client_ref: crypto.randomUUID(), // lets the database save it once, however often it is sent
+        sale_date: today(),
+        customer: f.customer ? Number(f.customer) : null,
+        buyer: f.customer ? '' : f.buyer,
+        paid: paid || null,
+        items: lines
+          .filter((l) => Number(l.crates) || Number(l.loose) || Number(l.bonus))
+          .map((l) => ({
+            size_id: l.size ? Number(l.size) : null,
+            crates: Number(l.crates || 0),
+            loose_eggs: Number(l.loose || 0),
+            bonus_crates: Number(l.bonus || 0),
+            price: l.price === '' ? null : Number(l.price),
+          })),
+      };
+      const who = cust?.name ?? f.buyer;
       try {
-        const r = await createSale({
-          ...f,
-          customer: f.customer ? Number(f.customer) : null,
-          buyer: f.customer ? '' : f.buyer,
-          paid: paid || null,
-          items: lines
-            .filter((l) => Number(l.crates) || Number(l.loose) || Number(l.bonus))
-            .map((l) => ({
-              size_id: l.size ? Number(l.size) : null,
-              crates: Number(l.crates || 0),
-              loose_eggs: Number(l.loose || 0),
-              bonus_crates: Number(l.bonus || 0),
-              price: l.price === '' ? null : Number(l.price),
-            })),
+        const r = await save([{ kind: 'sale', label: `Sale to ${who}: ${num(eggs)} eggs`, payload: sale }], {
+          keepRefused: false,
         });
-        setState(r);
-        if (r?.ok) {
-          setF(first);
-          setLines([{ ...blank }]);
+        if (r.status === 'refused') {
+          setState({ ok: false, message: r.errors.join(' ') });
+          return;
         }
+        setState(
+          r.status === 'sent'
+            ? { ok: true, message: r.messages.join(' ') }
+            : {
+                ok: false,
+                message: `${r.signedOut ? SIGNED_OUT_TEXT : 'No network. The sale is kept on this device and will be sent when the network returns.'} Do NOT hand over the eggs until it shows in the sales list.`,
+              },
+        );
+        setF(first);
+        setLines([{ ...blank }]);
+        if (r.status === 'sent') void safeRefresh(router);
       } catch {
-        setState({ ok: false, message: 'No connection. Nothing was saved. Try again.' });
+        setState({ ok: false, message: 'This device could not keep the sale. Nothing was saved. Try again.' });
       }
     });
   }

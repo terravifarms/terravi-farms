@@ -49,12 +49,12 @@ To put it online, push the folder to GitHub, import it in Vercel, and add the fo
 npm test            # crate and price formulas
 npm run typecheck
 npm run format      # lay out all code the same way (Prettier)
-npm run test:db     # the 46 database checks on plain PostgreSQL (needs psql)
+npm run test:db     # the 49 database checks on plain PostgreSQL (needs psql)
 ```
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
 
-On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/tests/books_test.sql` in the SQL Editor. It makes 46 checks against the farm's own figures, the summaries, who did what, and what staff may and may not do, then undoes everything. With the sample day loaded, the dashboard for 29/11/2026 must show **497 crates + 10 eggs**, the same as the handwritten book.
+On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/tests/books_test.sql` in the SQL Editor. It makes 49 checks against the farm's own figures, the summaries, who did what, and what staff may and may not do, then undoes everything. With the sample day loaded, the dashboard for 29/11/2026 must show **497 crates + 10 eggs**, the same as the handwritten book.
 
 ## Where things are
 
@@ -62,7 +62,8 @@ On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/test
 |---|---|
 | `app/(app)/` | One folder per screen. Admin: dashboard, summary, activity (who did what), reports, settings. Staff: today. Both: eggs, birds, stock, sales, payments, customers, supplies, water, account |
 | `components/` | The egg book, sale form, live updates, chart and forms |
-| `lib/actions.ts` | Everything the screens can save |
+| `lib/actions.ts` | Everything the screens can save, apart from the records below |
+| `lib/offline/` | Egg counts, bird records, tank readings and new sales. Kept on the device (IndexedDB) and sent when the network returns |
 | `lib/auth.ts` | The two jobs, and which screens each one sees |
 | `supabase/migrations/` | Tables, farm rules, and access rules |
 | `public/` | Service worker, offline page and home-screen icons |

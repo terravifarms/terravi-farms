@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { SaleForm } from '@/components/sale-form';
 import { Head } from '@/components/ui';
+import { Unsent } from '@/components/unsent';
 import { pageFor } from '@/lib/auth';
 import { today } from '@/lib/format';
 
@@ -24,8 +25,10 @@ export default async function NewSale() {
           All sales
         </Link>
       </Head>
+      <Unsent user={me.id} kinds={['sale']} />
       <section className="card">
         <SaleForm
+          user={me.id}
           sizes={list}
           customers={customers ?? []}
           bonusPct={Number(s?.bonus_pct ?? 0)}

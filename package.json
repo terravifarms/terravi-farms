@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types lib/format.test.ts",
+    "test": "node --test --experimental-strip-types 'lib/**/*.test.ts'",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:db": "bash scripts/test-db.sh",

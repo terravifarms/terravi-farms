@@ -1,6 +1,8 @@
 import { ActionForm } from '@/components/action-form';
+import { QueuedForm } from '@/components/queued-form';
+import { Unsent } from '@/components/unsent';
 import { Empty, Field, Head, Stat } from '@/components/ui';
-import { readTank, saveTank } from '@/lib/actions';
+import { saveTank } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
 import { num, stamp, today } from '@/lib/format';
 
@@ -19,6 +21,7 @@ export default async function Water() {
   return (
     <>
       <Head title="Water" />
+      <Unsent user={me.id} kinds={['water']} />
       <div className="stats">
         <Stat label="Used today" note="Between the readings taken">
           {num(used)} L
@@ -49,7 +52,13 @@ export default async function Water() {
                 {t.serves && <span className="empty"> · serves {t.serves}</span>}
               </p>
               {true && (
-                <ActionForm action={readTank} button="Save reading">
+                <QueuedForm
+                  user={me.id}
+                  kind="water"
+                  label={`Water, ${t.name}`}
+                  done="Reading saved"
+                  button="Save reading"
+                >
                   <input type="hidden" name="tank_id" value={t.id} />
                   <div className="cols">
                     <Field label="Water in the tank now (L)">
@@ -59,7 +68,7 @@ export default async function Water() {
                       <input name="refill_litres" inputMode="numeric" defaultValue="0" />
                     </Field>
                   </div>
-                </ActionForm>
+                </QueuedForm>
               )}
             </section>
           );

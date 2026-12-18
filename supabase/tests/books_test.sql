@@ -74,6 +74,10 @@ create temp table c as select public.create_sale(null,'Man',null,'sale',null,nul
 select pg_temp.eq('cash sale is released at once', (select status::text from public.sales where id=(select sid from c)), 'released');
 select pg_temp.eq('5.5 crates x 40; bonus is free', (select total_amount from public.sales where id=(select sid from c)), 220.00);
 select pg_temp.eq('bonus crate leaves stock too', (select eggs_out from public.v_sales where id=(select sid from c)), 195::bigint);
+create temp table o as select public.create_sale(null,'Kofi',null,'sale',null,null,'[{"crates":2,"price":45}]',null,null,null,'0ff11e00-0000-0000-0000-000000000001',public.farm_today()-1) sid;
+select pg_temp.eq('a sale sent twice from a device is saved once', public.create_sale(null,'Kofi',null,'sale',null,null,'[{"crates":2,"price":45}]',null,null,null,'0ff11e00-0000-0000-0000-000000000001',public.farm_today()-1), (select sid from o));
+select pg_temp.eq('a sale sent late keeps the day it was typed', (select sale_date from public.sales where id=(select sid from o)), public.farm_today()-1);
+select pg_temp.fails('a sale cannot be dated in the future', $q$select public.create_sale(null,'Kofi',null,'sale',null,null,'[{"crates":1,"price":45}]',null,null,null,null,public.farm_today()+1)$q$, 'future');
 select pg_temp.fails('staff cannot cancel a released sale', $q$select public.void_sale((select sid from c),'x')$q$, 'Ask the admin');
 
 select pg_temp.login('00000000-0000-0000-0000-0000000000a1');

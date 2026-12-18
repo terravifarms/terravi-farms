@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { Live } from '@/components/live';
 import { InstallButton } from '@/components/install';
 import { NavLinks } from '@/components/nav-links';
+import { OfflineSync } from '@/components/offline-sync';
 import { logout } from '@/lib/actions';
 import { ROLE_NAME, getMe, navFor } from '@/lib/auth';
 
@@ -28,6 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {me.active ? (
           <>
             <Live />
+            <OfflineSync user={me.id} />
             {children}
           </>
         ) : (

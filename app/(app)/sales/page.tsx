@@ -4,6 +4,7 @@ import { Day, Empty, Field, Head, Stat } from '@/components/ui';
 import { priceItem, recordPayment, releaseSale, voidSale } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
 import { cedis, num, today } from '@/lib/format';
+import { Unsent } from '@/components/unsent';
 
 const TAG = {
   released: ['ok', 'Released'],
@@ -56,6 +57,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
           </Link>
         )}
       </Head>
+      <Unsent user={me.id} kinds={['sale']} />
       <div className="stats">
         <Stat
           label={all ? 'Crates in this list' : 'Crates this month'}

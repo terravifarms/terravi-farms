@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { QueuedForm } from '@/components/queued-form';
+import { Unsent } from '@/components/unsent';
 import { DateBar, Field, Head, Stat } from '@/components/ui';
-import { moveBirds, saveBirds } from '@/lib/actions';
+import { moveBirds } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
-import { num, pickDate, today } from '@/lib/format';
+import { day, num, pickDate, today } from '@/lib/format';
 
 export default async function Birds({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { db, me } = await pageFor('/birds');
@@ -38,6 +40,7 @@ export default async function Birds({ searchParams }: { searchParams: Promise<{ 
           {recs?.length ?? 0} of {rooms.length}
         </Stat>
       </div>
+      <Unsent user={me.id} kinds={['birds']} />
       <p className="empty">
         Enter deaths only. The system takes them off tomorrow&apos;s count by itself. Save 0 when no bird died, so the
         manager knows the room was checked.
@@ -73,9 +76,12 @@ export default async function Birds({ searchParams }: { searchParams: Promise<{ 
                   <td className="n">{num(r.birds)}</td>
                   <td>
                     {write ? (
-                      <ActionForm
+                      <QueuedForm
                         key={x?.updated_at ?? 'new'}
-                        action={saveBirds}
+                        user={me.id}
+                        kind="birds"
+                        label={`Birds, room ${r.room_code}, ${day(date)}`}
+                        done={x ? 'Updated' : 'Saved'}
                         button={x ? 'Update' : 'Save'}
                         className="inline"
                         reset={false}
@@ -113,7 +119,7 @@ export default async function Birds({ searchParams }: { searchParams: Promise<{ 
                             <input name="change_reason" required />
                           </Field>
                         )}
-                      </ActionForm>
+                      </QueuedForm>
                     ) : x ? (
                       `${x.mortality} dead, ${x.culls} culled`
                     ) : (

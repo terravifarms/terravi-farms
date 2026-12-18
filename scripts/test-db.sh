@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the 46 database checks on plain PostgreSQL. No Supabase account needed.
+# Runs the 49 database checks on plain PostgreSQL. No Supabase account needed.
 # Uses the usual PG* settings, for example:  PGHOST=localhost PGUSER=postgres npm run test:db
 # Creates a throwaway database, runs everything, then removes it.
 set -euo pipefail

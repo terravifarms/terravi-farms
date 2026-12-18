@@ -480,6 +480,16 @@ input[type='checkbox'] {
   color: var(--red);
   font-style: normal;
 }
+.syncbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  background: var(--yolk-2);
+  border: 1px solid #e3b23c;
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  margin-bottom: 1rem;
+}
 /* Room board */
 .board {
   display: grid;
