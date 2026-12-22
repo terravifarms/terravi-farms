@@ -275,7 +275,9 @@ textarea {
   width: 100%;
   min-height: 42px;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
   width: 20px;
   min-height: 20px;
   accent-color: var(--green);
@@ -1040,6 +1042,9 @@ input.code {
 }
 .cancels td {
   vertical-align: top;
+}
+.cancel[open] {
+  min-width: min(20rem, 70vw);
 }
 .cancel > summary {
   color: var(--red);
