@@ -1,13 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { createClient as createPlainClient } from '@supabase/supabase-js';
 import { createAdminClient, createClient } from './supabase/server';
 import { getMe, isBoss } from './auth';
 import { Constants, type Enum } from './database';
 import type { TablesInsert } from './database.types';
 import { today } from './format';
+import { badName, toEmail } from './usernames';
 
 export type State = { ok: boolean; message: string } | null;
 
@@ -43,30 +43,6 @@ function result(error: { message: string; code?: string } | null, done: string):
   }
   revalidatePath('/', 'layout');
   return { ok: true, message: done };
-}
-
-// ---------------------------------------------------------------- login
-const domain = () => process.env.STAFF_EMAIL_DOMAIN || 'staff.terravi.example';
-const toEmail = (u: string) => (u.includes('@') ? u : `${u}@${domain()}`).toLowerCase();
-
-export async function login(_: State, f: FormData): Promise<State> {
-  const db = await createClient();
-  const { error } = await db.auth.signInWithPassword({
-    email: toEmail(text(f, 'username') ?? ''),
-    password: String(f.get('password') ?? ''),
-  });
-  if (error)
-    return {
-      ok: false,
-      message:
-        error.status === 400 ? 'Wrong username or password.' : 'Could not sign in. Check the connection and try again.',
-    };
-  redirect('/');
-}
-export async function logout() {
-  const db = await createClient();
-  await db.auth.signOut();
-  redirect('/login');
 }
 
 // ---------------------------------------------------------------- birds
@@ -169,6 +145,15 @@ export async function voidSale(_: State, f: FormData): Promise<State> {
   return result(
     (await db.rpc('void_sale', { p_sale: int(f, 'id'), p_reason: text(f, 'reason') })).error,
     'Sale cancelled',
+  );
+}
+/** Cancels a wrong entry with a reason (FR-USR-16). It stops counting, and stays in Who did what. */
+export async function cancelRecord(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const reason = text(f, 'reason') ?? (f.get('why') === 'other' ? null : text(f, 'why'));
+  return result(
+    (await db.rpc('cancel_record', { p_table: need(f, 'table'), p_id: int(f, 'id'), p_reason: reason ?? '' })).error,
+    'Cancelled. It no longer counts, and Who did what keeps it with the reason.',
   );
 }
 export async function priceItem(_: State, f: FormData): Promise<State> {
@@ -401,8 +386,6 @@ export async function updateFlock(_: State, f: FormData): Promise<State> {
   );
 }
 // ---------------------------------------------------------------- logins
-const USERNAME = /^[a-z0-9._-]{3,30}$/;
-const badName = (u: string) => (USERNAME.test(u) ? null : 'Username: 3 to 30 small letters or numbers, no spaces.');
 
 /** The admin adds a person. They must choose their own password the first time they sign in. */
 export async function addUser(_: State, f: FormData): Promise<State> {

@@ -1,10 +1,15 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import type { Database } from './lib/database';
+import { CODE_PAGE, mustGo } from './lib/next-step';
 
-// Keeps the login fresh and sends signed-out visitors to the login page.
+// Runs before every screen. Keeps the login fresh, sends signed-out visitors to the login page, and makes sure
+// nothing else opens until the person has done what is asked of them (SRS FR-USR-10, 11, 13):
+//   the code from the phone, setting the code up (admins), or choosing their own password.
+// A device left unused for an hour is signed out here too, even if its screen was closed or asleep.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
-  const supabase = createServerClient(
+  const supabase = createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
@@ -19,10 +24,24 @@ export async function proxy(request: NextRequest) {
       },
     },
   );
+  const path = request.nextUrl.pathname;
+  const go = (to: string) => {
+    const r = NextResponse.redirect(new URL(to, request.url));
+    response.cookies.getAll().forEach((c) => r.cookies.set(c));
+    return r;
+  };
+
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && request.nextUrl.pathname !== '/login') {
-    return NextResponse.redirect(new URL('/login', request.url));
+  if (!data?.claims) return path === '/login' ? response : go('/login');
+
+  const { data: state } = await supabase.rpc('session_state', { p_touch: false });
+  if (state === 'idle') {
+    await supabase.auth.signOut({ scope: 'local' });
+    return go('/login?why=idle');
   }
+  const must = mustGo(state);
+  if (must && path !== must && !(must === CODE_PAGE && path === '/login')) return go(must);
+  if (!must && path === CODE_PAGE && !request.nextUrl.searchParams.has('setup')) return go('/');
   return response;
 }
 

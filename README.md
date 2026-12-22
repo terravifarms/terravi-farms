@@ -20,9 +20,12 @@ You need Node.js 20.9 or newer and a free account at supabase.com.
    1. `supabase/migrations/20261216000001_tables.sql`
    2. `supabase/migrations/20261216000002_logic.sql`
    3. `supabase/migrations/20261216000003_security.sql`
-   4. `supabase/seed.sql` (blocks, rooms, bird counts, egg sizes and prices from the farm's books)
-   5. `supabase/sample_day.sql` (optional, **test project only**: loads the real pages of 29/11/2026)
+   4. `supabase/migrations/20261218090000_offline_sales.sql`
+   5. `supabase/migrations/20261222090000_sign_in_and_cancel.sql`
+   6. `supabase/seed.sql` (blocks, rooms, bird counts, egg sizes and prices from the farm's books)
+   7. `supabase/sample_day.sql` (optional, **test project only**: loads the real pages of 29/11/2026)
 3. **Turn off public sign-up.** Authentication > Sign In / Providers > switch off "Allow new users to sign up". Do this before step 4.
+   Then **switch on the phone code**: Authentication > Multi-Factor > TOTP (App Authenticator) > Enabled. It is free on every plan. Without it, admins cannot sign in.
 4. **Create the main admin.** Authentication > Users > Add user. Use the manager's email, a strong password, and tick "Auto confirm". The first user always becomes the main admin.
 5. **Connect the app.** Copy `.env.example` to `.env.local` and fill in the URL and keys from your project.
 6. **Run it.**
@@ -32,7 +35,7 @@ You need Node.js 20.9 or newer and a free account at supabase.com.
    npm run dev
    ```
 
-   Open http://localhost:3000 and sign in with the manager's email. Add the staff login under Settings > People. Staff sign in with a username only, and must choose their own password the first time. Anyone can change their own login under My account.
+   Open http://localhost:3000 and sign in with the manager's email. The first time, the app asks you to set up the 6-digit code with Google Authenticator (or Microsoft Authenticator) on your phone, and shows 8 backup codes once. Write them down and keep them away from the phone. Add the staff login under Settings > People. Staff sign in with a username only, and must choose their own password the first time. Anyone can change their own login under My account.
 
 To put it online, push the folder to GitHub, import it in Vercel, and add the four values from `.env.local` as environment variables.
 
@@ -41,20 +44,32 @@ To put it online, push the folder to GitHub, import it in Vercel, and add the fo
    - **Android tablet or phone (Chrome):** menu ⋮ > Install app.
    - **iPad or iPhone (Safari):** Share > Add to Home Screen.
 
-**If the admin is locked out:** `node --env-file=.env.local scripts/reset-password.mjs <username> <new password>`. The person then chooses their own password.
+### Signing in: the rules (SRS FR-USR-10 to 16)
+
+- **Admins** type a 6-digit code from their phone after the password, every time. **Staff** choose for themselves under My account whether to use it.
+- **5 wrong passwords or codes in a row** lock that login for 15 minutes. Who did what lists each try.
+- **A device not used for 1 hour** signs out by itself. Entries not yet sent stay on the device and send after the next sign-in.
+- **Nothing is deleted.** A wrong egg count, bird record, treatment, stock card line, sorted eggs, stock adjustment or tank reading is cancelled with a reason, under "Cancel a wrong entry" on its screen. It stops counting in the totals and stock and stays in Who did what. Staff cancel only their own entries, on the same day. Sales and payments keep their own cancel.
+
+**Lost phone:**
+- Sign in with one of the backup codes. That removes the old code, and the app asks for a new one to be set up.
+- For staff, the admin can also reset the code under Settings > People.
+- For an admin without the phone and the backup codes, the developer runs `node --env-file=.env.local scripts/reset-code.mjs <username>`.
+
+**If the admin forgot the password:** `node --env-file=.env.local scripts/reset-password.mjs <username> <new password>`. The person then chooses their own password.
 
 ## Check that it works
 
 ```bash
-npm test            # crate and price formulas
+npm test            # crate and price formulas, device names, backup codes
 npm run typecheck
 npm run format      # lay out all code the same way (Prettier)
-npm run test:db     # the 49 database checks on plain PostgreSQL (needs psql)
+npm run test:db     # the 82 database checks on plain PostgreSQL (needs psql)
 ```
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
 
-On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/tests/books_test.sql` in the SQL Editor. It makes 49 checks against the farm's own figures, the summaries, who did what, and what staff may and may not do, then undoes everything. With the sample day loaded, the dashboard for 29/11/2026 must show **497 crates + 10 eggs**, the same as the handwritten book.
+On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/tests/books_test.sql` in the SQL Editor. It makes 82 checks against the farm's own figures, the summaries, who did what, and what staff may and may not do, then undoes everything. With the sample day loaded, the dashboard for 29/11/2026 must show **497 crates + 10 eggs**, the same as the handwritten book.
 
 ## Where things are
 
@@ -67,9 +82,12 @@ On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/test
 | `lib/database.ts` | The types the app uses: the generated ones, with null allowed in function arguments and the shapes of the dashboard and summary |
 | `lib/offline/` | Egg counts, bird records, tank readings and new sales. Kept on the device (IndexedDB) and sent when the network returns |
 | `lib/auth.ts` | The two jobs, and which screens each one sees |
+| `lib/sign-in.ts`, `proxy.ts` | Signing in and out, the phone code, backup codes, the lock after 5 wrong tries, and what must be done before any screen opens |
+| `components/idle-guard.tsx` | Signs a device out after 1 hour without use |
+| `components/cancel-entry.tsx` | "Cancel a wrong entry" with a reason, and what was cancelled |
 | `supabase/migrations/` | Tables, farm rules, and access rules |
 | `public/` | Service worker, offline page and home-screen icons |
-| `scripts/` | `test-db.sh` runs the database checks without Supabase. `reset-password.mjs` unlocks a login |
+| `scripts/` | `test-db.sh` runs the database checks without Supabase. `reset-password.mjs` unlocks a login. `reset-code.mjs` takes the phone code off an admin's login |
 | `docs/` | The SRS and the project structure guide |
 
 The farm's rules (stock, bird counts, payment checks, who may change what) are in the database, not in the screens. Change them in a **new** migration file. Do not edit one that has already been run.
@@ -81,12 +99,12 @@ The farm's rules (stock, bird counts, payment checks, who may change what) are i
 - Settle the open questions in section 13 of the SRS. These settings depend on the answers: broken eggs, plus crates, prices.
 - Add the water tanks with their real sizes.
 - Add the staff login, and have them choose their own password on the tablet they will use.
+- Set up the admin's phone code, and keep the backup codes somewhere safe, away from the phone.
 - Install the app on the farm PC, each tablet and the manager's phone.
 - Ask the vet how many days eggs must not be sold after each medicine, and enter it on the item.
 
 ## Not built yet
 
-- **Working without network** covers the egg book only, and the page must already be open. Birds, sales and water need a connection.
 - Vaccination timetable and reminders, printed receipts, SMS or WhatsApp alerts, import of the old ledgers, feed conversion, taking medicine off the stock card when a treatment is saved.
 - A screen to change the collection times. The database already supports it.
 - Summaries sent by WhatsApp or email. For now the manager opens the Summary page.

@@ -1,13 +1,20 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
 import { InstallHelp } from '@/components/install';
+import { NewBackupCodes } from '@/components/new-backup-codes';
 import { Field, Head } from '@/components/ui';
 import { changeMyLogin } from '@/lib/actions';
-import { ROLE_NAME, getMe } from '@/lib/auth';
+import { ROLE_NAME, getMe, isBoss } from '@/lib/auth';
+import { turnOffCode } from '@/lib/sign-in';
+import { createClient } from '@/lib/supabase/server';
 
-export default async function Account() {
+export default async function Account({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
   const me = await getMe();
   if (!me) redirect('/login');
+  const { data: factors } = await (await createClient()).auth.mfa.listFactors();
+  const hasCode = !!factors?.totp.some((f) => f.status === 'verified');
+  const removed = (await searchParams).code === 'removed';
   return (
     <>
       <Head title="My account" />
@@ -49,6 +56,41 @@ export default async function Account() {
             </Field>
           </div>
         </ActionForm>
+      </section>
+      <section className="card">
+        <h2>Code from my phone</h2>
+        {removed && (
+          <p className="warnline" role="status">
+            You signed in with a backup code, so the old phone code was taken off. Turn it on again with your phone.
+          </p>
+        )}
+        <p>
+          {hasCode ? <span className="tag ok">On</span> : <span className="tag wait">Off</span>}{' '}
+          {isBoss(me)
+            ? 'Admins always type a 6-digit code from Google Authenticator after the password.'
+            : hasCode
+              ? 'You type a 6-digit code from your phone after the password.'
+              : 'You sign in with your password alone. You can also ask for a code from your phone each time.'}
+        </p>
+        {hasCode ? (
+          <>
+            <NewBackupCodes />
+            {!isBoss(me) && (
+              <ActionForm
+                action={turnOffCode}
+                button="Turn the code off"
+                tone="quiet"
+                confirm="Sign in with the password alone from now on?"
+              />
+            )}
+          </>
+        ) : (
+          !isBoss(me) && (
+            <Link className="btn" href="/login/code?setup">
+              Turn on the code
+            </Link>
+          )
+        )}
       </section>
       <section className="card">
         <h2>Use it as an app</h2>

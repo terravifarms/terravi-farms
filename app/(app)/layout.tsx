@@ -3,7 +3,8 @@ import { Live } from '@/components/live';
 import { InstallButton } from '@/components/install';
 import { NavLinks } from '@/components/nav-links';
 import { OfflineSync } from '@/components/offline-sync';
-import { logout } from '@/lib/actions';
+import { IdleGuard } from '@/components/idle-guard';
+import { logout } from '@/lib/sign-in';
 import { ROLE_NAME, getMe, navFor } from '@/lib/auth';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -26,6 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
       <main>
+        <IdleGuard />
         {me.active ? (
           <>
             <Live />

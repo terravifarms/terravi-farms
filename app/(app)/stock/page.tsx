@@ -1,25 +1,48 @@
 import { ActionForm } from '@/components/action-form';
+import { CancelList } from '@/components/cancel-entry';
 import { Crates, DateBar, Empty, Field, Head } from '@/components/ui';
 import { adjustEggs, closeDay, gradeEggs } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
-import { num, pickDate, today } from '@/lib/format';
+import { clock, num, pickDate, today } from '@/lib/format';
 
 export default async function Stock({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { db, me } = await pageFor('/stock');
   const date = pickDate((await searchParams).date);
-  const [{ data }, { data: sizes }, { data: out }, { data: closed }, { data: adj }, { data: s }] = await Promise.all([
-    db.rpc('egg_day', { p_date: date }).single(),
-    db.from('v_stock_by_size').select('*').order('sort'),
-    db
-      .from('v_sales')
-      .select('id, buyer, crates, bonus_crates, loose_eggs, eggs_out')
-      .eq('released_on', date)
-      .eq('status', 'released')
-      .order('id'),
-    db.from('day_closings').select('*').eq('close_date', date).maybeSingle(),
-    db.from('egg_adjustments').select('id, eggs, reason, note').eq('adjust_date', date),
-    db.from('settings').select('crate_size').single(),
-  ]);
+  const [{ data }, { data: sizes }, { data: out }, { data: closed }, { data: adj }, { data: s }, { data: sorted }] =
+    await Promise.all([
+      db.rpc('egg_day', { p_date: date }).single(),
+      db.from('v_stock_by_size').select('*').order('sort'),
+      db
+        .from('v_sales')
+        .select('id, buyer, crates, bonus_crates, loose_eggs, eggs_out')
+        .eq('released_on', date)
+        .eq('status', 'released')
+        .order('id'),
+      db.from('day_closings').select('*').eq('close_date', date).maybeSingle(),
+      db.from('egg_adjustments').select('id, eggs, reason, note, recorded_by, created_at').eq('adjust_date', date),
+      db.from('settings').select('crate_size').single(),
+      db.from('egg_gradings').select('id, eggs, size_id, recorded_by, created_at').eq('graded_on', date),
+    ]);
+  const sizeName = new Map((sizes ?? []).map((z) => [z.id, z.name]));
+  const mayCancel = (by: string | null) => isBoss(me) || (by === me.id && date === today());
+  const cancellable = [
+    ...(sorted ?? [])
+      .filter((g) => mayCancel(g.recorded_by))
+      .map((g) => ({
+        table: 'egg_gradings',
+        id: g.id,
+        what: `${num(g.eggs)} eggs sorted as ${sizeName.get(g.size_id) ?? ''}`,
+        at: clock(g.created_at),
+      })),
+    ...(adj ?? [])
+      .filter((a) => mayCancel(a.recorded_by))
+      .map((a) => ({
+        table: 'egg_adjustments',
+        id: a.id,
+        what: `Stock ${a.reason}: ${num(a.eggs)} eggs, ${a.note}`,
+        at: clock(a.created_at),
+      })),
+  ];
   const d = data as {
     opening: number;
     collected: number;
@@ -214,6 +237,17 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
       ) : (
         date > today() && <Empty> </Empty>
       )}
+      <CancelList
+        rows={cancellable}
+        admin={isBoss(me)}
+        tables={['egg_gradings', 'egg_adjustments']}
+        date={date}
+        describe={(t, r) =>
+          t === 'egg_gradings'
+            ? `${num(Number(r.eggs))} eggs sorted as ${sizeName.get(Number(r.size_id)) ?? ''}`
+            : `Stock ${r.reason}: ${num(Number(r.eggs))} eggs, ${r.note}`
+        }
+      />
     </>
   );
 }

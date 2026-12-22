@@ -950,3 +950,119 @@ a.tab[aria-selected='true'] {
     font-size: 1.05rem;
   }
 }
+
+/* ---------------------------------------------------------------- signing in: code, backup codes, 1 hour */
+.small {
+  font-size: 0.88rem;
+}
+.kicker {
+  font: 700 0.95rem/1 var(--num);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--green);
+  margin: 0 0 0.4rem;
+}
+.login h1 {
+  margin-bottom: 0.4rem;
+}
+.login .linkish,
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0.6rem 0 0;
+  color: var(--green);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+input.code {
+  font: 700 1.6rem/1 var(--num);
+  letter-spacing: 0.3em;
+  text-align: center;
+  max-width: 12rem;
+}
+.steps {
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.qr {
+  display: block;
+  margin: 0.6rem 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+.secret {
+  display: inline-block;
+  font:
+    600 1rem/1.4 ui-monospace,
+    monospace;
+  word-break: break-all;
+}
+.backup {
+  display: grid;
+  gap: 0.6rem;
+}
+.codes {
+  list-style: none;
+  padding: 0.8rem 1rem;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem 1.2rem;
+  font: 700 1.15rem/1.4 var(--num);
+  letter-spacing: 0.05em;
+  background: #f5f8fb;
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+}
+.idlewarn {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  z-index: 50;
+  max-width: 24rem;
+  background: var(--card);
+  border: 2px solid var(--yolk);
+  border-radius: 8px;
+  padding: 1rem;
+  box-shadow: 0 6px 24px #17263f33;
+  display: grid;
+  gap: 0.6rem;
+}
+.idlewarn p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- cancel with a reason */
+.cancels > summary {
+  font-weight: 600;
+}
+.cancels td {
+  vertical-align: top;
+}
+.cancel > summary {
+  color: var(--red);
+}
+.cancel .form {
+  margin-top: 0.4rem;
+}
+.reasons {
+  border: 0;
+  padding: 0;
+  margin: 0 0 0.4rem;
+  display: grid;
+  gap: 0.2rem;
+}
+.reasons legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 0.3rem;
+}
+.cancels h3 {
+  margin: 1rem 0 0.2rem;
+  font-size: 1rem;
+}
+.cancels .done s {
+  color: var(--muted);
+}

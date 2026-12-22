@@ -10,8 +10,9 @@ begin
     raise exception 'FAIL %: wrong error: %', name, sqlerrm; end;
   raise exception 'FAIL %: it was allowed', name;
 end $$;
-create or replace function pg_temp.login(u uuid) returns void language plpgsql as $$
-begin perform set_config('request.jwt.claims', json_build_object('sub',u,'role','authenticated')::text, true);
+-- Signs in as u on its own device (session u), having typed the phone code (aal2) unless aal says otherwise.
+create or replace function pg_temp.login(u uuid, aal text default 'aal2') returns void language plpgsql as $$
+begin perform set_config('request.jwt.claims', json_build_object('sub',u,'role','authenticated','aal',aal,'session_id',u)::text, true);
       perform set_config('request.jwt.claim.sub', u::text, true); end $$;
 
 -- 1. The books
@@ -101,6 +102,93 @@ select pg_temp.eq('8 of 848 birds raises a mortality alert', (select count(*) fr
 select pg_temp.eq('summary for 29/11 matches the egg book', (select (s->>'eggs') || ' eggs, ' || (s->>'broken') || ' broken, ' || ((s->>'stock_end')::int / 30) || ' crates left' from public.period_summary('2026-11-29','2026-11-29') s), '16152 eggs, 207 broken, 497 crates left'); -- 16,151 plus the 377 -> 378 recount above
 select pg_temp.eq('summary for the A5 weeks counts 121 deaths', (select (s->>'deaths')::int from public.period_summary('2026-07-30','2026-08-23') s), 121);
 select pg_temp.eq('summary credits each person', (select count(*) from jsonb_array_elements(public.period_summary(public.farm_today(), public.farm_today())->'staff') x where x->>'who' in ('t.admin','t.staff','t.staff2','t.money')), 4::bigint);
+-- 5. Signing in (SRS 1.2: FR-USR-10, 11, 13, 14 and FR-ACT-07)
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1', 'aal1');
+select pg_temp.eq('admin without the phone code sees no farm data', (select count(*) from public.egg_collections), 0::bigint);
+select pg_temp.eq('admin without a code is sent to set one up', public.session_state(), 'setup-code');
+reset role;
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+  values (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a1', 'test a1', 'totp', 'verified', now(), now());
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1', 'aal1');
+select pg_temp.eq('admin with a code is asked to type it', public.session_state(), 'code');
+select pg_temp.eq('right password without the code still sees nothing', (select count(*) from public.egg_collections), 0::bigint);
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.eq('with the code the admin sees the books', (select count(*) > 0 from public.egg_collections), true);
+select pg_temp.eq('and nothing more is asked', public.session_state(), 'ok');
+
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2', 'aal1');
+select pg_temp.eq('staff without a code sign in with the password alone', (select count(*) > 0 from public.egg_collections), true);
+reset role;
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+  values (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a3', 'test a3', 'totp', 'verified', now(), now());
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3', 'aal1');
+select pg_temp.eq('staff who turned the code on must type it', (select count(*) from public.egg_collections), 0::bigint);
+reset role;
+delete from auth.mfa_factors where user_id = '00000000-0000-0000-0000-0000000000a3';
+update public.profiles set must_change_password = true where username = 't.staff2';
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.eq('a new password comes before any screen', public.session_state(), 'new-password');
+select pg_temp.eq('and before any data', (select count(*) from public.egg_collections), 0::bigint);
+reset role;
+update public.profiles set must_change_password = false where username = 't.staff2';
+insert into public.session_use (session_id, user_id) values ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000a2')
+  on conflict (session_id) do update set last_used_at = now() - interval '66 minutes';
+update public.session_use set last_used_at = now() - interval '66 minutes' where session_id = '00000000-0000-0000-0000-0000000000a2';
+set local role authenticated;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select pg_temp.eq('a device left unused for an hour sees nothing', (select count(*) from public.egg_collections), 0::bigint);
+select pg_temp.eq('and is signed out', public.session_state(), 'idle');
+select pg_temp.eq('a new sign-in on it works again', public.session_state(true), 'ok');
+select pg_temp.fails('nobody signed in can count wrong passwords', $q$select public.login_failed('t.admin', 'x')$q$, 'permission denied');
+reset role;
+do $$ declare t timestamptz; begin
+  for i in 1..4 loop t := public.login_failed('T.Staff', 'Test tablet'); end loop;
+  perform pg_temp.eq('4 wrong passwords in a row do not lock', t, null::timestamptz);
+  perform public.log_sign_in('00000000-0000-0000-0000-0000000000a2', 'signed in', 'Test tablet');
+  for i in 1..4 loop t := public.login_failed('t.staff', 'Test tablet'); end loop;
+  perform pg_temp.eq('a right password starts the count again', t, null::timestamptz);
+  t := public.login_failed('t.staff', 'Test tablet');
+  perform pg_temp.eq('the 5th wrong password locks the login for 15 minutes', t, now() + interval '15 minutes');
+  perform pg_temp.eq('the lock holds', public.login_locked('t.staff'), now() + interval '15 minutes');
+  update public.login_locks set locked_until = now() - interval '1 second' where username = 't.staff';
+  perform pg_temp.eq('after 15 minutes it opens', public.login_locked('t.staff'), null::timestamptz);
+  perform pg_temp.eq('Who did what lists sign-ins and wrong passwords',
+    (select count(*) from public.v_audit where area = 'Sign-ins' and who = 't.staff' and did like 'wrong password%'), 9::bigint);
+  perform pg_temp.eq('and the lock', (select count(*) from public.v_audit where area = 'Sign-ins' and did like '%locked for 15 minutes'), 1::bigint);
+  perform pg_temp.eq('and the sign-out after 1 hour', (select count(*) from public.v_audit where did = 'signed out after 1 hour'), 1::bigint);
+end $$;
+set local role authenticated;
+
+-- 6. Cancel with a reason (FR-USR-16, AT-24)
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+create temp table ce as select id, good_eggs, (select collected from public.egg_day(public.farm_today())) before
+  from public.v_collections where collect_date = public.farm_today() and recorded_by = '00000000-0000-0000-0000-0000000000a2' limit 1;
+select pg_temp.fails('a cancel needs a reason', $q$select public.cancel_record('egg_collections', (select id from ce), '  ')$q$, 'reason');
+select public.cancel_record('egg_collections', (select id from ce), 'Typed in the wrong room');
+select pg_temp.eq('a cancelled egg count leaves the totals', (select collected from public.egg_day(public.farm_today())), (select before - good_eggs from ce));
+select pg_temp.eq('it is kept with the reason', (select reason from public.cancelled_records where table_name = 'egg_collections' and record_id = (select id from ce)), 'Typed in the wrong room');
+select pg_temp.fails('it cannot be cancelled twice', $q$select public.cancel_record('egg_collections', (select id from ce), 'again')$q$, 'not found');
+insert into public.egg_collections (room_id, collect_date, slot_id, eggs) select r.id, public.farm_today(), s.id, 205 from public.rooms r, public.collection_slots s where r.code='B2' and s.label='10 am';
+select pg_temp.eq('the right figure can then be entered', (select eggs from public.egg_collections e join public.rooms r on r.id = e.room_id where r.code = 'B2' and e.collect_date = public.farm_today()), 205);
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.fails('staff cannot cancel someone else''s entry', $q$select public.cancel_record('daily_bird_records', (select id from public.daily_bird_records where record_date = public.farm_today() and recorded_by = '00000000-0000-0000-0000-0000000000a2' limit 1), 'x')$q$, 'own entries');
+select pg_temp.fails('staff cannot cancel an old record', $q$select public.cancel_record('egg_collections', (select id from public.egg_collections where collect_date = '2026-11-29' limit 1), 'x')$q$, 'own entries');
+select pg_temp.fails('sales keep their own cancel', $q$select public.cancel_record('sales', 1, 'x')$q$, 'own cancel');
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+create temp table cb as select d.id, d.flock_id from public.daily_bird_records d where d.record_date = public.farm_today() and d.recorded_by = '00000000-0000-0000-0000-0000000000a2' limit 1;
+select public.cancel_record('daily_bird_records', (select id from cb), 'Counted twice');
+select pg_temp.eq('the admin can cancel anyone''s, and the deaths no longer count',
+  public.birds_at((select flock_id from cb), public.farm_today()) - public.birds_at((select flock_id from cb), public.farm_today() + 1), 0);
+select pg_temp.eq('Who did what shows the cancel and the reason',
+  (select did || ': ' || reason || ', ' || record from public.v_audit where table_name = 'daily_bird_records' and action = 'cancel'),
+  'cancelled: Counted twice, Room B2, ' || to_char(public.farm_today(), 'DD/MM/YYYY'));
+insert into public.item_movements (item_id, move_date, direction, quantity) select id, public.farm_today(), 'in', 10 from public.items where name = 'Glucose';
+insert into public.item_movements (item_id, move_date, direction, quantity) select id, public.farm_today(), 'out', 8 from public.items where name = 'Glucose';
+select pg_temp.fails('a delivery already used cannot be cancelled', $q$select public.cancel_record('item_movements', (select max(id) - 1 from public.item_movements), 'Wrong item')$q$, 'less than 0');
+
 select public.close_day(public.farm_today(), public.eggs_in_stock()::int, null);
 select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
 select pg_temp.fails('closed day is locked for workers', $q$insert into public.egg_collections (room_id, collect_date, slot_id, eggs) select r.id, public.farm_today(), 4, 5 from public.rooms r where code='B1'$q$, 'closed');

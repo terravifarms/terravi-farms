@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation';
 import { ActionForm } from '@/components/action-form';
+import { CancelList } from '@/components/cancel-entry';
 import { PrintButton } from '@/components/live';
 import { Day, Empty, Field, Head, Stat } from '@/components/ui';
 import { moveItem, saveItem } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
-import { num, today } from '@/lib/format';
+import { clock, day, num, today } from '@/lib/format';
 
 /** The yellow stock card: Date, Particulars, In, Out, Balance, Remarks. */
 export default async function StockCard({ params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +21,16 @@ export default async function StockCard({ params }: { params: Promise<{ id: stri
   if (!i) notFound();
   let bal = 0;
   const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
+  const cancellable = (moves ?? [])
+    .filter((m) => isBoss(me) || (m.recorded_by === me.id && m.move_date === today()))
+    .reverse()
+    .map((m) => ({
+      table: 'item_movements',
+      id: m.id,
+      what: `${day(m.move_date)}: ${m.direction} ${num(Number(m.quantity))} ${i.unit}${m.particulars ? `, ${m.particulars}` : ''}`,
+      who: name.get(m.recorded_by) ?? '',
+      at: clock(m.created_at),
+    }));
   return (
     <>
       <Head title={`Stock card: ${i.name}`}>
@@ -87,6 +98,15 @@ export default async function StockCard({ params }: { params: Promise<{ id: stri
           <Empty>No movements yet. Start by recording what is in the store as &quot;In&quot;.</Empty>
         )}
       </section>
+      <CancelList
+        rows={cancellable}
+        admin={isBoss(me)}
+        tables={['item_movements']}
+        match={{ item_id: id }}
+        describe={(_, r) =>
+          `${day(String(r.move_date))}: ${r.direction} ${num(Number(r.quantity))} ${i.unit}${r.particulars ? `, ${r.particulars}` : ''}`
+        }
+      />
       {true && (
         <div className="two no-print">
           <section className="card">

@@ -2,6 +2,7 @@ import { ActionForm } from '@/components/action-form';
 import { Field, Head } from '@/components/ui';
 import { addRoom, addUser, placeFlock, savePrice, saveSettings, updateFlock, updateUser } from '@/lib/actions';
 import { ROLE_NAME, pageFor } from '@/lib/auth';
+import { resetCode } from '@/lib/sign-in';
 import { day, num, today } from '@/lib/format';
 
 const STAGES = ['brooding', 'growing', 'laying'];
@@ -17,15 +18,24 @@ const Jobs = ({ v }: { v?: string }) => (
 
 export default async function Settings() {
   const { db, me } = await pageFor('/settings');
-  const [{ data: s }, { data: sizes }, { data: prices }, { data: rooms }, { data: flocks }, { data: users }] =
-    await Promise.all([
-      db.from('settings').select('*').single(),
-      db.from('egg_sizes').select('*').order('sort'),
-      db.from('egg_prices').select('*').lte('effective_from', today()).order('effective_from', { ascending: false }),
-      db.from('rooms').select('id, code').order('block_id').order('sort'),
-      db.from('flocks').select('*').is('closed_on', null),
-      db.from('profiles').select('*').order('created_at'),
-    ]);
+  const [
+    { data: s },
+    { data: sizes },
+    { data: prices },
+    { data: rooms },
+    { data: flocks },
+    { data: users },
+    { data: codes },
+  ] = await Promise.all([
+    db.from('settings').select('*').single(),
+    db.from('egg_sizes').select('*').order('sort'),
+    db.from('egg_prices').select('*').lte('effective_from', today()).order('effective_from', { ascending: false }),
+    db.from('rooms').select('id, code').order('block_id').order('sort'),
+    db.from('flocks').select('*').is('closed_on', null),
+    db.from('profiles').select('*').order('created_at'),
+    db.rpc('login_codes'),
+  ]);
+  const hasCode = new Set((codes ?? []).filter((c) => c.has_code).map((c) => c.user_id));
   const inRoom = new Map(flocks?.map((f) => [f.room_id, f]));
   const n = (name: string, label: string, v: unknown, hint?: string) => (
     <Field label={label} hint={hint}>
@@ -48,6 +58,9 @@ export default async function Settings() {
               <span className="tag">{ROLE_NAME[u.role as keyof typeof ROLE_NAME]}</span>
               {!u.active && <span className="tag no">switched off</span>}
               {u.must_change_password && <span className="tag wait">new password pending</span>}
+              <span className={`tag ${hasCode.has(u.id) ? 'ok' : ''}`}>
+                phone code {hasCode.has(u.id) ? 'on' : 'off'}
+              </span>
               {u.id === me.id && <span className="empty"> (you)</span>}
             </summary>
             {u.id === me.id ? (
@@ -78,6 +91,19 @@ export default async function Settings() {
                   <input type="checkbox" name="can_confirm_payments" defaultChecked={u.can_confirm_payments} /> Confirms
                   MoMo and bank payments (only if this person receives the money)
                 </label>
+              </ActionForm>
+            )}
+            {u.id !== me.id && u.role === 'staff' && hasCode.has(u.id) && (
+              <ActionForm
+                action={resetCode}
+                button="Reset their phone code"
+                tone="quiet"
+                confirm={`Take the phone code off ${u.full_name}'s login? They can then sign in with the password alone and set up the code again.`}
+              >
+                <input type="hidden" name="id" value={u.id} />
+                <p className="empty">
+                  For a lost or changed phone. Staff choose for themselves whether to use the code.
+                </p>
               </ActionForm>
             )}
           </details>

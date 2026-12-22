@@ -56,6 +56,8 @@ const SHOW: Record<string, string[]> = {
   egg_collections: ['eggs', 'broken'],
   daily_bird_records: ['mortality', 'culls', 'feed_kg'],
   treatments: ['dose', 'route'],
+  egg_gradings: ['eggs'],
+  egg_adjustments: ['note'],
   sales: ['status', 'total_amount'],
   payments: ['status'],
   item_movements: ['remarks'],
@@ -66,6 +68,7 @@ const SHOW: Record<string, string[]> = {
 };
 type Row = {
   id: number;
+  action: string;
   changed_at: string;
   who: string;
   did: string;
@@ -86,6 +89,12 @@ const val = (v: unknown) => {
   return t.replaceAll('_', ' ');
 };
 function details(r: Row) {
+  if (r.action === 'cancel')
+    return (SHOW[r.table_name] ?? [])
+      .filter((k) => r.old_values?.[k] != null)
+      .map((k) => `${FIELD[k] ?? k}: ${val(r.old_values![k])}`)
+      .join(', ');
+  if (r.table_name === 'sign_ins') return '';
   if (r.did !== 'added' && r.old_values && r.new_values)
     return r.changed
       .filter((k) => FIELD[k])
@@ -97,7 +106,7 @@ function details(r: Row) {
     .join(', ');
 }
 
-/** The admin's record of who added, changed, cancelled or confirmed what, and when. */
+/** The admin's record of who added, changed, cancelled or confirmed what, and when, and of every sign-in. */
 export default async function Activity({
   searchParams,
 }: {
@@ -116,8 +125,9 @@ export default async function Activity({
     .limit(500);
   if (q.who) sel = sel.eq('changed_by', q.who);
   if (q.area) sel = sel.eq('area', q.area);
-  if (q.did === 'changed') sel = sel.neq('did', 'added');
+  if (q.did === 'changed') sel = sel.neq('did', 'added').neq('area', 'Sign-ins');
   if (q.did === 'added') sel = sel.eq('did', 'added');
+  if (q.did === 'cancelled') sel = sel.eq('did', 'cancelled');
   const [{ data }, { data: people }] = await Promise.all([
     sel,
     db.from('profiles').select('id, full_name').order('full_name'),
@@ -135,6 +145,7 @@ export default async function Activity({
     'Rooms and flocks',
     'Prices',
     'People',
+    'Sign-ins',
     'Settings',
   ];
   const exportUrl = '/api/export?' + new URLSearchParams({ type: 'activity', from, to });
@@ -181,6 +192,7 @@ export default async function Activity({
             <option value="">All</option>
             <option value="added">Added</option>
             <option value="changed">Changed, cancelled or confirmed</option>
+            <option value="cancelled">Cancelled</option>
           </select>
         </label>
         <button className="btn">Show</button>
@@ -217,7 +229,13 @@ export default async function Activity({
                   </td>
                   <td>
                     <span
-                      className={`tag ${r.did === 'added' ? '' : r.did === 'cancelled' || r.did === 'rejected' ? 'no' : 'wait'}`}
+                      className={`tag ${
+                        r.did === 'added' || r.did.startsWith('signed in')
+                          ? ''
+                          : r.did === 'cancelled' || r.did === 'rejected' || /wrong|locked/.test(r.did)
+                            ? 'no'
+                            : 'wait'
+                      }`}
                     >
                       {r.did}
                     </span>

@@ -1,4 +1,5 @@
 import { ActionForm } from '@/components/action-form';
+import { CancelList } from '@/components/cancel-entry';
 import { QueuedForm } from '@/components/queued-form';
 import { Unsent } from '@/components/unsent';
 import { Empty, Field, Head, Stat } from '@/components/ui';
@@ -17,6 +18,14 @@ export default async function Water() {
   ]);
   const birds = (rooms ?? []).reduce((t: number, r: { birds: number }) => t + r.birds, 0);
   const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
+  const cancellable = (use ?? [])
+    .filter((u) => u.id != null && (isBoss(me) || (u.recorded_by === me.id && u.read_on === today())))
+    .map((u) => ({
+      table: 'tank_readings',
+      id: u.id!,
+      what: `${u.tank}: ${num(u.level_litres)} L at ${stamp(u.read_at)}`,
+      who: name.get(u.recorded_by) ?? '',
+    }));
   const used = (use ?? []).filter((u) => u.read_on === today()).reduce((t, u) => t + (u.used_litres ?? 0), 0);
   return (
     <>
@@ -109,6 +118,14 @@ export default async function Water() {
           </table>
         </section>
       )}
+      <CancelList
+        rows={cancellable}
+        admin={isBoss(me)}
+        tables={['tank_readings']}
+        describe={(_, r) =>
+          `${tanks?.find((x) => x.id === Number(r.tank_id))?.name ?? 'Tank'}: ${num(Number(r.level_litres))} L at ${stamp(String(r.read_at))}`
+        }
+      />
       {isBoss(me) && (
         <section className="card">
           <h2>Add a tank</h2>

@@ -1,21 +1,23 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
+import { CancelList } from '@/components/cancel-entry';
 import { QueuedForm } from '@/components/queued-form';
 import { Unsent } from '@/components/unsent';
 import { DateBar, Field, Head, Stat } from '@/components/ui';
 import { moveBirds } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
-import { day, num, pickDate, today } from '@/lib/format';
+import { clock, day, num, pickDate, today } from '@/lib/format';
 
 export default async function Birds({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { db, me } = await pageFor('/birds');
   const date = pickDate((await searchParams).date);
   const write = true;
   const move = true;
-  const [{ data }, { data: recs }, { data: people }] = await Promise.all([
+  const [{ data }, { data: recs }, { data: people }, { data: given }] = await Promise.all([
     db.rpc('room_day', { p_date: date }),
     db.from('daily_bird_records').select('*').eq('record_date', date),
     db.from('profiles').select('id, full_name'),
+    db.from('treatments').select('id, flock_id, product_name, recorded_by, created_at').eq('treatment_date', date),
   ]);
   const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const rooms = (data ?? []) as {
@@ -27,6 +29,28 @@ export default async function Birds({ searchParams }: { searchParams: Promise<{ 
   }[];
   const rec = new Map(recs?.map((r) => [r.flock_id, r]));
   const t = (k: 'mortality' | 'culls') => (recs ?? []).reduce((a, r) => a + r[k], 0);
+  const roomOf = new Map(rooms.map((r) => [r.flock_id, r.room_code]));
+  const mayCancel = (by: string | null) => isBoss(me) || (by === me.id && date === today());
+  const cancellable = [
+    ...(recs ?? [])
+      .filter((r) => mayCancel(r.recorded_by) && !r.birds_in && !r.birds_out)
+      .map((r) => ({
+        table: 'daily_bird_records',
+        id: r.id,
+        what: `Room ${roomOf.get(r.flock_id) ?? ''}: ${r.mortality} dead, ${r.culls} culled`,
+        who: name.get(r.recorded_by) ?? '',
+        at: clock(r.created_at),
+      })),
+    ...(given ?? [])
+      .filter((x) => mayCancel(x.recorded_by))
+      .map((x) => ({
+        table: 'treatments',
+        id: x.id,
+        what: `Room ${roomOf.get(x.flock_id) ?? ''}: ${x.product_name} given`,
+        who: name.get(x.recorded_by) ?? '',
+        at: clock(x.created_at),
+      })),
+  ];
   return (
     <>
       <Head title="Daily bird record">
@@ -132,6 +156,17 @@ export default async function Birds({ searchParams }: { searchParams: Promise<{ 
           </tbody>
         </table>
       </section>
+      <CancelList
+        rows={cancellable}
+        admin={isBoss(me)}
+        tables={['daily_bird_records', 'treatments']}
+        date={date}
+        describe={(t, r) =>
+          t === 'treatments'
+            ? `Room ${roomOf.get(Number(r.flock_id)) ?? ''}: ${r.product_name} given`
+            : `Room ${roomOf.get(Number(r.flock_id)) ?? ''}: ${r.mortality} dead, ${r.culls} culled`
+        }
+      />
       {move && (
         <section className="card">
           <h2>Move birds between rooms</h2>

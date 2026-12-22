@@ -81,6 +81,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      backup_codes: {
+        Row: {
+          code_hash: string;
+          created_at: string;
+          id: number;
+          used_at: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          code_hash: string;
+          created_at?: string;
+          id?: never;
+          used_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          code_hash?: string;
+          created_at?: string;
+          id?: never;
+          used_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       blocks: {
         Row: {
           code: string;
@@ -99,6 +124,58 @@ export type Database = {
           name?: string | null;
         };
         Relationships: [];
+      };
+      cancelled_records: {
+        Row: {
+          cancelled_at: string;
+          cancelled_by: string | null;
+          id: number;
+          reason: string;
+          record: NonNullable<Json>;
+          record_date: string | null;
+          record_id: number;
+          recorded_by: string | null;
+          table_name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cancelled_at?: string;
+          cancelled_by?: string | null;
+          id?: never;
+          reason: string;
+          record: NonNullable<Json>;
+          record_date?: string | null;
+          record_id: number;
+          recorded_by?: string | null;
+          table_name: string;
+        };
+        Update: {
+          cancelled_at?: string;
+          cancelled_by?: string | null;
+          id?: never;
+          reason?: string;
+          record?: NonNullable<Json>;
+          record_date?: string | null;
+          record_id?: number;
+          recorded_by?: string | null;
+          table_name?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'cancelled_records_cancelled_by_fkey';
+            columns: ['cancelled_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'cancelled_records_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       collection_slots: {
         Row: {
@@ -709,6 +786,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      login_locks: {
+        Row: {
+          failures: number;
+          last_failed_at: string | null;
+          locked_until: string | null;
+          username: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          failures?: number;
+          last_failed_at?: string | null;
+          locked_until?: string | null;
+          username: string;
+        };
+        Update: {
+          failures?: number;
+          last_failed_at?: string | null;
+          locked_until?: string | null;
+          username?: string;
+        };
+        Relationships: [];
+      };
       payments: {
         Row: {
           amount: number;
@@ -1036,6 +1135,25 @@ export type Database = {
             referencedColumns: ['id'];
           },
         ];
+      };
+      session_use: {
+        Row: {
+          last_used_at: string;
+          session_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          last_used_at?: string;
+          session_id: string;
+          user_id: string;
+        };
+        Update: {
+          last_used_at?: string;
+          session_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
       };
       settings: {
         Row: {
@@ -1555,6 +1673,7 @@ export type Database = {
       app_role: { Args: Record<PropertyKey, never>; Returns: Database['public']['Enums']['user_role'] };
       birds_at: { Args: { p_date: string; p_flock: number }; Returns: number };
       can_use_room: { Args: { p_room: number }; Returns: boolean };
+      cancel_record: { Args: { p_id: number; p_reason: string; p_table: string }; Returns: undefined };
       check_entry_date: {
         Args: { p_date: string; p_is_update: boolean; p_owner: string; p_reason: string };
         Returns: undefined;
@@ -1638,6 +1757,16 @@ export type Database = {
       };
       has_role: { Args: { roles: Database['public']['Enums']['user_role'][] }; Returns: boolean };
       item_balance: { Args: { p_item: number }; Returns: number };
+      log_sign_in: { Args: { p_by?: string; p_device: string; p_event: string; p_user: string }; Returns: undefined };
+      login_codes: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          has_code: boolean;
+          user_id: string;
+        }[];
+      };
+      login_failed: { Args: { p_device: string; p_username: string; p_what?: string }; Returns: string };
+      login_locked: { Args: { p_username: string }; Returns: string };
       move_birds: {
         Args: { p_birds: number; p_date: string; p_from: number; p_note: string; p_to: number };
         Returns: undefined;
@@ -1675,6 +1804,8 @@ export type Database = {
         }[];
       };
       sale_is_covered: { Args: { p_sale: number }; Returns: boolean };
+      session_idle: { Args: { p_minutes: number }; Returns: boolean };
+      session_state: { Args: { p_touch?: boolean }; Returns: string };
       void_sale: { Args: { p_reason: string; p_sale: number }; Returns: undefined };
     };
     Enums: {

@@ -10,3 +10,8 @@ create publication supabase_realtime;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as
   $$ select (nullif(current_setting('request.jwt.claims', true), '')::json->>'sub')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as
+  $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+-- Supabase keeps each person's authenticator app here. 'verified' means set up and working.
+create table auth.mfa_factors (id uuid primary key, user_id uuid not null, friendly_name text, factor_type text not null,
+  status text not null, created_at timestamptz not null, updated_at timestamptz not null);
