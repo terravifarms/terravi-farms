@@ -1071,3 +1071,34 @@ input.code {
 .cancels .done s {
   color: var(--muted);
 }
+
+/* Phase 2: earlier days, bird changes */
+.pastnote {
+  background: #fff6d6;
+  border: 1px solid #ecd27a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.amountbox {
+  border: 2px solid var(--green, #2f6b3a);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 10px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.amountbox b {
+  font-size: 1.6rem;
+}
+.field small {
+  display: block;
+}

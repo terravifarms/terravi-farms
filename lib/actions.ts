@@ -89,6 +89,32 @@ export async function moveBirds(_: State, f: FormData): Promise<State> {
   );
 }
 
+/** New birds placed, birds sold, birds moved or a recount (FR-BRD-10, 11). The database checks every rule. */
+export async function recordBirdChange(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const kind = pick(f, 'kind', 'bird_change_kind');
+  if (!kind) return { ok: false, message: 'Choose what happened.' };
+  if (!text(f, 'birds')) return { ok: false, message: 'Type how many birds.' };
+  const { error } = await db.rpc('record_bird_change', {
+    p_flock: int(f, 'flock_id'),
+    p_kind: kind,
+    p_date: date(f),
+    p_birds: int(f, 'birds'),
+    p_to: kind === 'moved' ? int(f, 'to') : undefined,
+    p_buyer: text(f, 'buyer') ?? undefined,
+    p_amount: number(f, 'amount') ?? undefined,
+    p_note: text(f, 'note') ?? undefined,
+    p_reason: text(f, 'reason') ?? undefined,
+  });
+  const done = {
+    placed: 'New birds added to the room.',
+    sold: 'Birds sold. They are off the room.',
+    moved: 'Birds moved. Both rooms are updated.',
+    recount: 'Count saved. The room now has the number you counted.',
+  }[kind];
+  return result(error, done);
+}
+
 // ---------------------------------------------------------------- egg stock
 export async function gradeEggs(_: State, f: FormData): Promise<State> {
   const db = await createClient();
@@ -335,6 +361,48 @@ export async function addRoom(_: State, f: FormData): Promise<State> {
       .error,
     `Room ${code} added`,
   );
+}
+/** A new block, such as E, for a new house (FR-SET-08). */
+export async function addBlock(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const code = (text(f, 'code') ?? '').toUpperCase();
+  if (!/^[A-Z]{1,3}$/.test(code)) return { ok: false, message: 'Name the block with a letter, such as E.' };
+  const { error } = await db.from('blocks').insert({ code, name: text(f, 'name') ?? `Block ${code}` });
+  if (error?.code === '23505') return { ok: false, message: `Block ${code} is already there.` };
+  return result(error, `Block ${code} added. Add its rooms below.`);
+}
+/** A new room saved with its birds in one step (FR-SET-09). */
+export async function addRoomWithBirds(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const stage = pick(f, 'stage', 'flock_stage');
+  if (!stage) return { ok: false, message: 'Choose laying, growing or brooding.' };
+  if (!text(f, 'birds')) return { ok: false, message: 'Type the number of birds. Type 0 if they will be moved in.' };
+  const code = (text(f, 'code') ?? '').toUpperCase();
+  const { error } = await db.rpc('add_room', {
+    p_block: int(f, 'block_id'),
+    p_code: code,
+    p_capacity: number(f, 'capacity') as number, // blank is saved as "not set"
+    p_birds: int(f, 'birds'),
+    p_stage: stage,
+    p_date: date(f, 'date_placed'),
+    p_age_days: Math.round((number(f, 'age_weeks') ?? 0) * 7),
+    p_breed: text(f, 'breed') ?? undefined,
+    p_source: text(f, 'source') ?? undefined,
+    p_batch: text(f, 'batch_code') ?? undefined,
+  });
+  return result(error, `Room ${code} added with its birds. It is now in the egg book and the bird record.`);
+}
+/** A growing flock starts laying: it gets rows in the egg book (FR-SET-10). */
+export async function startLaying(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const { data, error } = await db
+    .from('flocks')
+    .update({ stage: 'laying' })
+    .eq('id', int(f, 'id'))
+    .select('id')
+    .maybeSingle();
+  if (!error && !data) return { ok: false, message: 'You are not allowed to do that.' };
+  return result(error, 'Marked as laying. The room now has rows in the egg book.');
 }
 export async function placeFlock(_: State, f: FormData): Promise<State> {
   const db = await createClient();

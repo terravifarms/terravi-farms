@@ -189,6 +189,46 @@ insert into public.item_movements (item_id, move_date, direction, quantity) sele
 insert into public.item_movements (item_id, move_date, direction, quantity) select id, public.farm_today(), 'out', 8 from public.items where name = 'Glucose';
 select pg_temp.fails('a delivery already used cannot be cancelled', $q$select public.cancel_record('item_movements', (select max(id) - 1 from public.item_movements), 'Wrong item')$q$, 'less than 0');
 
+-- 3. Phase 2: the bird count changes with every entry, new rooms, Old records
+create temp table fl as select r.code, f.id from public.flocks f join public.rooms r on r.id = f.room_id where f.closed_on is null;
+create or replace function pg_temp.now_in(c text) returns int language sql as $$ select public.birds_at((select id from fl where code = c), public.farm_today() + 1) $$;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+create temp table b0 as select pg_temp.now_in('B4') b4, pg_temp.now_in('B1') b1, pg_temp.now_in('C1') c1;
+select pg_temp.fails('staff cannot write bird changes straight into the table', $q$insert into public.bird_changes (flock_id, change_date, kind, birds) values (1, public.farm_today(), 'placed', 5)$q$, 'permission denied');
+select public.record_bird_change((select id from fl where code='B4'), 'placed', public.farm_today(), 50, p_note => 'From the hatchery');
+select pg_temp.eq('50 new birds placed in B4 count at once', pg_temp.now_in('B4'), (select b4 from b0) + 50);
+select pg_temp.fails('cannot sell more birds than the room has', $q$select public.record_bird_change((select id from fl where code='B4'), 'sold', public.farm_today(), 99999)$q$, 'has only');
+create temp table sold as select public.record_bird_change((select id from fl where code='B4'), 'sold', public.farm_today(), 20, p_buyer => 'Market buyer', p_amount => 1600) id;
+select pg_temp.eq('20 birds sold come off B4', pg_temp.now_in('B4'), (select b4 from b0) + 30);
+select pg_temp.eq('the sale keeps the buyer and amount', (select buyer || ' ' || amount from public.bird_changes where id = (select id from sold)), 'Market buyer 1600.00');
+select public.move_birds((select id from fl where code='B1'), (select id from fl where code='B4'), public.farm_today(), 100, null);
+select pg_temp.eq('a move takes birds off one room and adds them to the other', array[pg_temp.now_in('B1'), pg_temp.now_in('B4')], array[(select b1 from b0) - 100, (select b4 from b0) + 130]);
+select pg_temp.fails('a recount needs a reason', $q$select public.record_bird_change((select id from fl where code='C1'), 'recount', public.farm_today(), 900)$q$, 'why');
+select public.record_bird_change((select id from fl where code='C1'), 'recount', public.farm_today(), 900, p_reason => 'Counted again after the storm');
+select pg_temp.eq('a recount sets the room to the number counted', pg_temp.now_in('C1'), 900);
+select pg_temp.eq('the difference is kept', (select difference from public.bird_changes where kind = 'recount'), 900 - (select c1 from b0));
+select pg_temp.fails('the same count again is refused', $q$select public.record_bird_change((select id from fl where code='C1'), 'recount', public.farm_today(), 900, p_reason => 'again')$q$, 'already has');
+select pg_temp.login('00000000-0000-0000-0000-0000000000a3');
+select pg_temp.fails('staff cannot cancel someone else''s bird change', $q$select public.cancel_record('bird_changes', (select id from sold), 'x')$q$, 'own entries');
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select public.cancel_record('bird_changes', (select id from sold), 'Sale fell through');
+select pg_temp.eq('a cancelled sale puts the birds back', pg_temp.now_in('B4'), (select b4 from b0) + 150);
+select pg_temp.fails('add_room is for the admin only', $q$select public.add_room(1, 'Z9', null, 10, 'laying', public.farm_today())$q$, 'Only the admin');
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.eq('Who did what names the bird change',
+  (select record from public.v_audit where table_name = 'bird_changes' and action = 'insert' and new_values->>'kind' = 'placed'),
+  'Room B4: 50 new birds placed, ' || to_char(public.farm_today(), 'DD/MM/YYYY'));
+select pg_temp.eq('Who did what keeps the recount reason',
+  (select reason from public.v_audit where table_name = 'bird_changes' and new_values->>'kind' = 'recount'), 'Counted again after the storm');
+insert into public.blocks (code, name) values ('E', 'Block E');
+select public.add_room((select id from public.blocks where code = 'E'), 'e1', 2000, 1500, 'growing', public.farm_today(), 98, 'Isa Brown', 'Hatchery');
+select pg_temp.eq('a new room comes with its birds', (select birds from public.room_day(public.farm_today()) where room_code = 'E1'), 1500);
+select pg_temp.eq('its block, stage and age are kept', (select b.code || ' ' || f.stage || ' ' || f.age_days_at_placement from public.flocks f join public.rooms r on r.id = f.room_id join public.blocks b on b.id = r.block_id where r.code = 'E1'), 'E growing 98');
+select pg_temp.fails('room names cannot repeat', $q$select public.add_room((select id from public.blocks where code = 'E'), 'E1', null, 5, 'laying', public.farm_today())$q$, 'already a room');
+select pg_temp.eq('Old records: 29/11 eggs match the day''s egg book', (select eggs from public.day_totals('2026-11-29', '2026-11-29')), (select collected from public.egg_day('2026-11-29')));
+select pg_temp.fails('a sale cannot take more money than the amount to pay',
+  $q$select public.create_sale(null, 'Walk-in', null, 'sale', null, null, '[{"size_id": 3, "crates": 2, "price": 60}]'::jsonb, 150, 'cash')$q$, 'more than');
+select pg_temp.eq('Old records: one row per day', (select count(*) from public.day_totals('2026-11-01', '2026-11-30')), 30::bigint);
 select public.close_day(public.farm_today(), public.eggs_in_stock()::int, null);
 select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
 select pg_temp.fails('closed day is locked for workers', $q$insert into public.egg_collections (room_id, collect_date, slot_id, eggs) select r.id, public.farm_today(), 4, 5 from public.rooms r where code='B1'$q$, 'closed');

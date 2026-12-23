@@ -106,6 +106,77 @@ export type Database = {
         };
         Relationships: [];
       };
+      bird_changes: {
+        Row: {
+          amount: number | null;
+          birds: number;
+          buyer: string | null;
+          change_date: string;
+          change_reason: string | null;
+          created_at: string;
+          difference: number;
+          flock_id: number;
+          id: number;
+          kind: Database['public']['Enums']['bird_change_kind'];
+          note: string | null;
+          recorded_by: string | null;
+          to_flock_id: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount?: number | null;
+          birds: number;
+          buyer?: string | null;
+          change_date: string;
+          change_reason?: string | null;
+          created_at?: string;
+          difference?: number;
+          flock_id: number;
+          id?: never;
+          kind: Database['public']['Enums']['bird_change_kind'];
+          note?: string | null;
+          recorded_by?: string | null;
+          to_flock_id?: number | null;
+        };
+        Update: {
+          amount?: number | null;
+          birds?: number;
+          buyer?: string | null;
+          change_date?: string;
+          change_reason?: string | null;
+          created_at?: string;
+          difference?: number;
+          flock_id?: number;
+          id?: never;
+          kind?: Database['public']['Enums']['bird_change_kind'];
+          note?: string | null;
+          recorded_by?: string | null;
+          to_flock_id?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'bird_changes_flock_id_fkey';
+            columns: ['flock_id'];
+            isOneToOne: false;
+            referencedRelation: 'flocks';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bird_changes_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bird_changes_to_flock_id_fkey';
+            columns: ['to_flock_id'];
+            isOneToOne: false;
+            referencedRelation: 'flocks';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       blocks: {
         Row: {
           code: string;
@@ -1670,6 +1741,21 @@ export type Database = {
       };
     };
     Functions: {
+      add_room: {
+        Args: {
+          p_age_days?: number;
+          p_batch?: string;
+          p_birds: number;
+          p_block: number;
+          p_breed?: string;
+          p_capacity: number;
+          p_code: string;
+          p_date: string;
+          p_source?: string;
+          p_stage: Database['public']['Enums']['flock_stage'];
+        };
+        Returns: number;
+      };
       app_role: { Args: Record<PropertyKey, never>; Returns: Database['public']['Enums']['user_role'] };
       birds_at: { Args: { p_date: string; p_flock: number }; Returns: number };
       can_use_room: { Args: { p_room: number }; Returns: boolean };
@@ -1726,6 +1812,23 @@ export type Database = {
         }[];
       };
       dashboard: { Args: { p_date: string }; Returns: Json };
+      day_totals: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          birds_end: number;
+          broken: number;
+          crates_sold: number;
+          culled: number;
+          day: string;
+          deaths: number;
+          eggs: number;
+          feed_kg: number;
+          production: number;
+          sales: number;
+          sales_value: number;
+          water_used: number;
+        }[];
+      };
       egg_day: {
         Args: { p_date: string };
         Returns: {
@@ -1773,6 +1876,20 @@ export type Database = {
       };
       period_summary: { Args: { p_from: string; p_to: string }; Returns: Json };
       price_sale_item: { Args: { p_item: number; p_price: number }; Returns: undefined };
+      record_bird_change: {
+        Args: {
+          p_amount?: number;
+          p_birds: number;
+          p_buyer?: string;
+          p_date: string;
+          p_flock: number;
+          p_kind: Database['public']['Enums']['bird_change_kind'];
+          p_note?: string;
+          p_reason?: string;
+          p_to?: number;
+        };
+        Returns: number;
+      };
       record_payment: {
         Args: {
           p_amount: number;
@@ -1810,6 +1927,7 @@ export type Database = {
     };
     Enums: {
       adjust_reason: 'opening' | 'bought_in' | 'damaged' | 'own_use' | 'count_correction';
+      bird_change_kind: 'placed' | 'sold' | 'moved' | 'recount';
       flock_stage: 'brooding' | 'growing' | 'laying';
       item_category: 'feed' | 'medicine' | 'vaccine' | 'vitamin' | 'packaging' | 'other';
       move_direction: 'in' | 'out' | 'adjust';
@@ -1931,6 +2049,7 @@ export const Constants = {
   public: {
     Enums: {
       adjust_reason: ['opening', 'bought_in', 'damaged', 'own_use', 'count_correction'],
+      bird_change_kind: ['placed', 'sold', 'moved', 'recount'],
       flock_stage: ['brooding', 'growing', 'laying'],
       item_category: ['feed', 'medicine', 'vaccine', 'vitamin', 'packaging', 'other'],
       move_direction: ['in', 'out', 'adjust'],

@@ -87,3 +87,17 @@ export function DateBar({ date, keep }: { date: string; keep?: Record<string, st
 }
 export const Empty = ({ children }: { children: React.ReactNode }) => <p className="empty">{children}</p>;
 export const Day = ({ d }: { d: string | null }) => <time dateTime={d ?? undefined}>{day(d)}</time>;
+
+/** Shown on a page that is looking at an earlier day (FR-RPT-06). */
+export function PastNote({ date, admin, lateDays }: { date: string; admin: boolean; lateDays?: number }) {
+  if (date >= new Date().toISOString().slice(0, 10)) return null;
+  const d = date.split('-').reverse().join('/');
+  return (
+    <p className="pastnote" role="note">
+      You are looking at the records of <b>{d}</b>.{' '}
+      {admin
+        ? 'To correct an entry, change it and give the reason, or cancel it with a reason. Who did what keeps both.'
+        : `Old records cannot be typed over. ${lateDays ? `A missed entry can still be added up to ${lateDays} day${lateDays === 1 ? '' : 's'} back. ` : ''}If one is wrong, tell the admin.`}
+    </p>
+  );
+}

@@ -50,15 +50,39 @@ const csv = (v: unknown) => {
   return `"${s.replace(/"/g, '""')}"`;
 };
 
+const file = (type: string, rows: Record<string, unknown>[]) => {
+  const head = [...new Set(rows.flatMap((x) => Object.keys(x)))];
+  const body = '\ufeff' + [head.join(','), ...rows.map((x) => head.map((h) => csv(x[h])).join(','))].join('\r\n');
+  return new NextResponse(body, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="terravi-${type}.csv"`,
+      'Cache-Control': 'no-store',
+    },
+  });
+};
+
 export async function GET(req: NextRequest) {
   const me = await getMe();
-  if (!me?.active || !navFor(me).some((n) => n.href === '/reports'))
-    return new NextResponse('Not allowed', { status: 403 });
   const p = req.nextUrl.searchParams;
   const type = p.get('type') ?? '';
+  const ok = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+  // Old records: one row per day, for everyone who can open that page (FR-RPT-07)
+  if (type === 'days') {
+    if (!me?.active || !navFor(me).some((n) => n.href === '/records'))
+      return new NextResponse('Not allowed', { status: 403 });
+    const from = ok(p.get('from'));
+    const to = ok(p.get('to'));
+    if (!from || !to) return new NextResponse('Choose the dates', { status: 400 });
+    const db = await createClient();
+    const { data, error } = await db.rpc('day_totals', { p_from: from, p_to: to });
+    if (error) return new NextResponse(error.message, { status: 500 });
+    return file(type, (data ?? []) as unknown as Record<string, unknown>[]);
+  }
+  if (!me?.active || !navFor(me).some((n) => n.href === '/reports'))
+    return new NextResponse('Not allowed', { status: 403 });
   const r = Object.hasOwn(REPORTS, type) ? REPORTS[type] : null;
   if (!r) return new NextResponse('Unknown report', { status: 400 });
-  const ok = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
   const db = await createClient();
   const rows: Record<string, unknown>[] = [];
   for (let at = 0; ; at += 1000) {
@@ -80,13 +104,5 @@ export async function GET(req: NextRequest) {
     rows.push(...((data ?? []) as unknown as Record<string, unknown>[]).map((x) => flat(x)));
     if (!data || data.length < 1000) break;
   }
-  const head = [...new Set(rows.flatMap((x) => Object.keys(x)))];
-  const body = '﻿' + [head.join(','), ...rows.map((x) => head.map((h) => csv(x[h])).join(','))].join('\r\n');
-  return new NextResponse(body, {
-    headers: {
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="terravi-${type}.csv"`,
-      'Cache-Control': 'no-store',
-    },
-  });
+  return file(type, rows);
 }

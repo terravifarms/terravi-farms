@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
-import { Day, Empty, Field, Head, Stat } from '@/components/ui';
+import { DateBar, Day, Empty, Field, Head, Stat } from '@/components/ui';
 import { priceItem, recordPayment, releaseSale, voidSale } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
-import { cedis, num, today } from '@/lib/format';
+import { cedis, day, num, today } from '@/lib/format';
 import { Unsent } from '@/components/unsent';
 
 const TAG = {
@@ -11,11 +11,17 @@ const TAG = {
   awaiting_payment: ['wait', 'Waiting for payment'],
   void: ['no', 'Cancelled'],
 } as const;
-export default async function Sales({ searchParams }: { searchParams: Promise<{ month?: string; show?: string }> }) {
+export default async function Sales({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string; show?: string; date?: string }>;
+}) {
   const { db, me } = await pageFor('/sales');
   const q = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.month ?? '') ? q.month! : today().slice(0, 7);
   const all = q.show === 'unpriced' || q.show === 'waiting';
+  // One day (FR-RPT-05), or a whole month when no day is chosen
+  const one = /^\d{4}-\d{2}-\d{2}$/.test(q.date ?? '') && q.date! <= today() ? q.date! : null;
   const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1)).toISOString().slice(0, 10);
   let sel = db
     .from('v_sales')
@@ -28,7 +34,9 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
       ? sel.eq('unpriced', true)
       : q.show === 'waiting'
         ? sel.eq('status', 'awaiting_payment')
-        : sel.gte('sale_date', `${month}-01`).lt('sale_date', next);
+        : one
+          ? sel.eq('sale_date', one)
+          : sel.gte('sale_date', `${month}-01`).lt('sale_date', next);
   const [{ data: sales }, { data: people }] = await Promise.all([sel, db.from('profiles').select('id, full_name')]);
   const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const ids = (sales ?? []).map((s) => s.id);
@@ -41,11 +49,25 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
     live.reduce((t, s) => t + Number(s[k] ?? 0), 0);
   return (
     <>
-      <Head title="Egg sales">
-        <form className="datebar">
-          <input type="month" name="month" defaultValue={month} aria-label="Month" />
-          <button className="btn quiet">Go</button>
-        </form>
+      <Head title={one ? `Egg sales, ${day(one)}` : 'Egg sales'}>
+        {one ? (
+          <>
+            <DateBar date={one} />
+            <Link className="btn quiet" href={`?month=${one.slice(0, 7)}`}>
+              Whole month
+            </Link>
+          </>
+        ) : (
+          <>
+            <form className="datebar">
+              <input type="month" name="month" defaultValue={month} aria-label="Month" />
+              <button className="btn quiet">Go</button>
+            </form>
+            <Link className="btn quiet" href={`?date=${today()}`}>
+              One day
+            </Link>
+          </>
+        )}
         <Link className="btn quiet" href="?show=waiting">
           Waiting
         </Link>
@@ -61,7 +83,7 @@ export default async function Sales({ searchParams }: { searchParams: Promise<{ 
       <Unsent user={me.id} kinds={['sale']} />
       <div className="stats">
         <Stat
-          label={all ? 'Crates in this list' : 'Crates this month'}
+          label={all ? 'Crates in this list' : one ? 'Crates that day' : 'Crates this month'}
           note={sum('bonus_crates') ? `plus ${num(sum('bonus_crates'))} free` : undefined}
         >
           {num(sum('crates'))}

@@ -22,8 +22,9 @@ You need Node.js 20.9 or newer and a free account at supabase.com.
    3. `supabase/migrations/20261216000003_security.sql`
    4. `supabase/migrations/20261218090000_offline_sales.sql`
    5. `supabase/migrations/20261222090000_sign_in_and_cancel.sql`
-   6. `supabase/seed.sql` (blocks, rooms, bird counts, egg sizes and prices from the farm's books)
-   7. `supabase/sample_day.sql` (optional, **test project only**: loads the real pages of 29/11/2026)
+   6. `supabase/migrations/20261223090000_birds_rooms_records.sql`
+   7. `supabase/seed.sql` (blocks, rooms, bird counts, egg sizes and prices from the farm's books)
+   8. `supabase/sample_day.sql` (optional, **test project only**: loads the real pages of 29/11/2026)
 3. **Turn off public sign-up.** Authentication > Sign In / Providers > switch off "Allow new users to sign up". Do this before step 4.
    Then **switch on the phone code**: Authentication > Multi-Factor > TOTP (App Authenticator) > Enabled. It is free on every plan. Without it, admins cannot sign in.
 4. **Create the main admin.** Authentication > Users > Add user. Use the manager's email, a strong password, and tick "Auto confirm". The first user always becomes the main admin.
@@ -64,18 +65,18 @@ To put it online, push the folder to GitHub, import it in Vercel, and add the fo
 npm test            # crate and price formulas, device names, backup codes
 npm run typecheck
 npm run format      # lay out all code the same way (Prettier)
-npm run test:db     # the 82 database checks on plain PostgreSQL (needs psql)
+npm run test:db     # the 103 database checks on plain PostgreSQL (needs psql)
 ```
 
 The same checks run on GitHub for every push (`.github/workflows/ci.yml`).
 
-On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/tests/books_test.sql` in the SQL Editor. It makes 82 checks against the farm's own figures, the summaries, who did what, and what staff may and may not do, then undoes everything. With the sample day loaded, the dashboard for 29/11/2026 must show **497 crates + 10 eggs**, the same as the handwritten book.
+On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/tests/books_test.sql` in the SQL Editor. It makes 103 checks against the farm's own figures, the summaries, who did what, and what staff may and may not do, then undoes everything. With the sample day loaded, the dashboard for 29/11/2026 must show **497 crates + 10 eggs**, the same as the handwritten book.
 
 ## Where things are
 
 | Folder | What is in it |
 |---|---|
-| `app/(app)/` | One folder per screen. Admin: dashboard, summary, activity (who did what), reports, settings. Staff: today. Both: eggs, birds, stock, sales, payments, customers, supplies, water, account |
+| `app/(app)/` | One folder per screen. Admin: dashboard, summary, activity (who did what), reports, rooms, settings. Staff: today. Both: eggs, birds, stock, sales, payments, customers, supplies, water, records (old records), account |
 | `components/` | The egg book, sale form, live updates, chart and forms |
 | `lib/actions.ts` | Everything the screens can save, apart from the records below |
 | `lib/database.types.ts` | Table and function types, written by `npm run db:types` after every migration. Never edit by hand |
@@ -84,6 +85,7 @@ On a **test project**, after `seed.sql` and `sample_day.sql`, run `supabase/test
 | `lib/auth.ts` | The two jobs, and which screens each one sees |
 | `lib/sign-in.ts`, `proxy.ts` | Signing in and out, the phone code, backup codes, the lock after 5 wrong tries, and what must be done before any screen opens |
 | `components/idle-guard.tsx` | Signs a device out after 1 hour without use |
+| `components/bird-change.tsx` | "Change the number of birds": new birds, birds sold, moved, counted again |
 | `components/cancel-entry.tsx` | "Cancel a wrong entry" with a reason, and what was cancelled |
 | `supabase/migrations/` | Tables, farm rules, and access rules |
 | `public/` | Service worker, offline page and home-screen icons |
@@ -94,7 +96,8 @@ The farm's rules (stock, bird counts, payment checks, who may change what) are i
 
 ## Before the farm uses it
 
-- Put in a fresh bird count for every room. The seed uses the counts written on 29/11/2026.
+- Put in a fresh bird count for every room (Birds > Change the number of birds > Counted again). The seed uses the counts written on 29/11/2026.
+- Check each room's breed, date placed and age on the Rooms page and in Settings. The seed only knows the counts.
 - Enter the opening egg stock under Egg stock > Adjust the stock > Opening stock.
 - Settle the open questions in section 13 of the SRS. These settings depend on the answers: broken eggs, plus crates, prices.
 - Add the water tanks with their real sizes.

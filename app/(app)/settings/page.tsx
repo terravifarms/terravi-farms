@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { Field, Head } from '@/components/ui';
 import { addRoom, addUser, placeFlock, savePrice, saveSettings, updateFlock, updateUser } from '@/lib/actions';
@@ -162,6 +163,10 @@ export default async function Settings() {
       </section>
       <section className="card">
         <h2>Rooms and flocks</h2>
+        <p className="empty">
+          To add a room with its birds, a new block, or mark a flock as laying, use the{' '}
+          <Link href="/rooms">Rooms page</Link>. Here you can change a flock&apos;s details or close it.
+        </p>
         <div className="scroll">
           <table>
             <thead>

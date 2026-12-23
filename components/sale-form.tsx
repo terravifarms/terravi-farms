@@ -49,6 +49,8 @@ export function SaleForm({
     reference: '',
   };
   const [f, setF] = useState(first);
+  // "Paid now" follows the amount to pay until the clerk types their own figure (FR-SAL-13).
+  const [typed, setTyped] = useState(false);
   const [lines, setLines] = useState<Line[]>([{ ...blank }]);
   const [state, setState] = useState<State>(null);
   const [busy, start] = useTransition();
@@ -78,9 +80,17 @@ export function SaleForm({
   );
   const cust = customers.find((c) => String(c.id) === f.customer);
   const noPrice = !free && lines.some((l) => (Number(l.crates) || Number(l.loose)) && l.price === '');
-  const paid = Number(f.paid || 0);
+  const pays = f.purpose === 'sale' || f.purpose === 'loan';
+  const paid = typed ? Number(f.paid || 0) : f.purpose === 'sale' ? Math.round(total * 100) / 100 : 0;
+  const shown = typed ? f.paid : paid ? String(paid) : '';
+  const over = pays && !noPrice && paid > total + 0.004;
+  const owed = Math.max(total - paid, 0);
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (over) {
+      setState({ ok: false, message: `GH₵ ${paid} is more than the ${cedis(total)} to pay. Check the amount.` });
+      return;
+    }
     start(async () => {
       const sale: SaleEntry = {
         ...f,
@@ -88,7 +98,7 @@ export function SaleForm({
         sale_date: today(),
         customer: f.customer ? Number(f.customer) : null,
         buyer: f.customer ? '' : f.buyer,
-        paid: paid || null,
+        paid: pays && paid ? paid : null,
         items: lines
           .filter((l) => Number(l.crates) || Number(l.loose) || Number(l.bonus))
           .map((l) => ({
@@ -117,6 +127,7 @@ export function SaleForm({
               },
         );
         setF(first);
+        setTyped(false);
         setLines([{ ...blank }]);
         if (r.status === 'sent') void safeRefresh(router);
       } catch {
@@ -236,12 +247,35 @@ export function SaleForm({
       <button type="button" className="btn quiet" onClick={() => setLines([...lines, { ...blank }])}>
         Add another size
       </button>
-      {(f.purpose === 'sale' || f.purpose === 'loan') && (
+      {!free && (
+        <div className="amountbox" aria-live="polite">
+          <span>Amount to pay</span>
+          <b>{noPrice ? 'No price yet' : cedis(total)}</b>
+          <small className="empty">
+            {lines
+              .filter((l) => Number(l.crates) && l.price !== '')
+              .map((l) => `${num(Number(l.crates))} crates × GH₵ ${l.price}`)
+              .join(' + ')}
+          </small>
+        </div>
+      )}
+      {pays && (
         <div className="cols">
           <label className="field">
             <span>Amount paid now (GH₵)</span>
-            {numIn(f.paid, (v) => put('paid', v), 'Amount paid now', true)}
-            {paid > 0 && Number(lines[0].price) > 0 && (
+            {numIn(
+              shown,
+              (v) => {
+                setTyped(true);
+                put('paid', v);
+              },
+              'Amount paid now',
+              true,
+            )}
+            {!typed && paid > 0 && <small>Filled with the amount to pay. Change it if the buyer pays less.</small>}
+            {over && <small className="bad">More than the amount to pay.</small>}
+            {!over && paid > 0 && owed > 0.004 && <small>Still owed after this: {cedis(owed)}</small>}
+            {typed && paid > 0 && Number(lines[0].price) > 0 && (
               <small>
                 Buys {num(cratesFor(paid, Number(lines[0].price)))} crates at GH₵ {lines[0].price}
               </small>
@@ -266,7 +300,7 @@ export function SaleForm({
         </div>
       )}
       <p className="sumline">
-        Total <b>{cedis(total)}</b> · {num(eggs)} eggs leave the store ({num(stock)} there now)
+        {num(eggs)} eggs leave the store ({num(stock)} there now)
         {eggs > stock && <em className="bad"> Not enough eggs.</em>}
         <br />
         {noPrice
@@ -282,7 +316,7 @@ export function SaleForm({
                   : ''}
       </p>
       <div className="send">
-        <button className="btn" disabled={busy || eggs === 0}>
+        <button className="btn" disabled={busy || eggs === 0 || over}>
           {busy ? 'Saving…' : 'Save sale'}
         </button>
         <span role="status" className={state ? (state.ok ? 'good' : 'bad') : ''}>

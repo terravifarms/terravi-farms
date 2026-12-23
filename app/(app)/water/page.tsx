@@ -2,17 +2,21 @@ import { ActionForm } from '@/components/action-form';
 import { CancelList } from '@/components/cancel-entry';
 import { QueuedForm } from '@/components/queued-form';
 import { Unsent } from '@/components/unsent';
-import { Empty, Field, Head, Stat } from '@/components/ui';
+import { DateBar, Empty, Field, Head, PastNote, Stat } from '@/components/ui';
 import { saveTank } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
-import { num, stamp, today } from '@/lib/format';
+import { day, num, pickDate, stamp, today } from '@/lib/format';
 
-export default async function Water() {
+export default async function Water({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { db, me } = await pageFor('/water');
+  const date = pickDate((await searchParams).date);
+  const past = date < today();
   const [{ data: tanks }, { data: use }, { data: rooms }, { data: s }, { data: people }] = await Promise.all([
     db.from('water_tanks').select('*').eq('active', true).order('name'),
-    db.from('v_tank_use').select('*').order('read_at', { ascending: false }).limit(60),
-    db.rpc('room_day', { p_date: today() }),
+    past
+      ? db.from('v_tank_use').select('*').eq('read_on', date).order('read_at', { ascending: false })
+      : db.from('v_tank_use').select('*').order('read_at', { ascending: false }).limit(60),
+    db.rpc('room_day', { p_date: date }),
     db.from('settings').select('water_litres_per_1000').single(),
     db.from('profiles').select('id, full_name'),
   ]);
@@ -20,19 +24,23 @@ export default async function Water() {
   const name = new Map<string | null, string>(people?.map((p) => [p.id, p.full_name]));
   const cancellable = (use ?? [])
     .filter((u) => u.id != null && (isBoss(me) || (u.recorded_by === me.id && u.read_on === today())))
+    .filter((u) => !past || u.read_on === date)
     .map((u) => ({
       table: 'tank_readings',
       id: u.id!,
       what: `${u.tank}: ${num(u.level_litres)} L at ${stamp(u.read_at)}`,
       who: name.get(u.recorded_by) ?? '',
     }));
-  const used = (use ?? []).filter((u) => u.read_on === today()).reduce((t, u) => t + (u.used_litres ?? 0), 0);
+  const used = (use ?? []).filter((u) => u.read_on === date).reduce((t, u) => t + (u.used_litres ?? 0), 0);
   return (
     <>
-      <Head title="Water" />
+      <Head title={past ? `Water, ${day(date)}` : 'Water'}>
+        <DateBar date={date} />
+      </Head>
+      <PastNote date={date} admin={isBoss(me)} />
       <Unsent user={me.id} kinds={['water']} />
       <div className="stats">
-        <Stat label="Used today" note="Between the readings taken">
+        <Stat label={past ? 'Used that day' : 'Used today'} note="Between the readings taken">
           {num(used)} L
         </Stat>
         <Stat
@@ -44,6 +52,7 @@ export default async function Water() {
       </div>
       <div className="two">
         {tanks?.map((t) => {
+          // On an earlier day: the last reading of that day
           const last = use?.find((u) => u.tank_id === t.id);
           const low = last?.level_pct != null && last.level_pct <= t.low_pct;
           return (
@@ -57,10 +66,12 @@ export default async function Water() {
               <p>
                 {last
                   ? `${num(last.level_litres)} of ${num(t.capacity_litres)} L (${last.level_pct}%) at ${stamp(last.read_at)}`
-                  : 'No reading yet'}
+                  : past
+                    ? 'No reading that day'
+                    : 'No reading yet'}
                 {t.serves && <span className="empty"> · serves {t.serves}</span>}
               </p>
-              {true && (
+              {!past && (
                 <QueuedForm
                   user={me.id}
                   kind="water"
