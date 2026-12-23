@@ -664,3 +664,213 @@ export async function changeMyLogin(_: State, f: FormData): Promise<State> {
     .eq('id', me.id);
   return result(error, next ? 'Saved. Use your new password next time you sign in.' : 'Saved');
 }
+
+// ---------------------------------------------------------------- money and accounts (phase 3)
+// Balances and book entries are never typed: these only save the records. The database makes the entries.
+const CATEGORY_OK = (v: string | null) =>
+  (Constants.public.Enums.expense_category as readonly string[]).includes(v ?? '');
+
+/** FR-EXP-01, 02, 04: an expense or purchase, paid from an account or owed to a supplier. */
+export async function recordExpense(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const category = text(f, 'category');
+  if (!CATEGORY_OK(category)) return { ok: false, message: 'Choose what the money was for.' };
+  const from = text(f, 'paid_from');
+  const { error } = await db.rpc('record_expense', {
+    p_date: date(f),
+    p_category: category as Enum<'expense_category'>,
+    p_amount: number(f, 'amount') as number,
+    p_account: from && from !== 'owed' ? Number(from) : undefined,
+    p_supplier: number(f, 'supplier_id') ?? undefined,
+    p_payee: text(f, 'payee') ?? undefined,
+    p_details: text(f, 'details') ?? undefined,
+    p_item: number(f, 'item_id') ?? undefined,
+    p_quantity: number(f, 'quantity') ?? undefined,
+    p_staff: number(f, 'staff_id') ?? undefined,
+  });
+  return result(error, from === 'owed' ? 'Saved. The farm owes the supplier this amount.' : 'Expense saved');
+}
+export async function addSupplier(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const name = text(f, 'name');
+  if (!name) return { ok: false, message: 'Give the supplier’s name.' };
+  const row = {
+    name,
+    phone: text(f, 'phone'),
+    supplies: text(f, 'supplies'),
+    opening_owed: number(f, 'opening_owed') ?? 0,
+  };
+  const id = number(f, 'id');
+  const { error } = id
+    ? await db.from('suppliers').update(row).eq('id', id)
+    : await db.from('suppliers').insert({ ...row, created_by: (await getMe())?.id });
+  if (error?.code === '23505') return { ok: false, message: `There is already a supplier called ${name}.` };
+  return result(error, id ? 'Supplier saved' : `${name} added`);
+}
+export async function paySupplier(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const { error } = await db.rpc('pay_supplier', {
+    p_supplier: int(f, 'supplier_id'),
+    p_account: int(f, 'account_id'),
+    p_date: date(f),
+    p_amount: number(f, 'amount') as number,
+    p_note: text(f, 'note') ?? undefined,
+  });
+  return result(error, 'Payment saved');
+}
+export async function transferMoney(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const { error } = await db.rpc('transfer_money', {
+    p_from: int(f, 'from'),
+    p_to: int(f, 'to'),
+    p_date: date(f),
+    p_amount: number(f, 'amount') as number,
+    p_note: text(f, 'note') ?? undefined,
+  });
+  return result(error, 'Money moved');
+}
+/** FR-BNK-05: the balance on the statement or the cash count, against the system's. */
+export async function checkAccount(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const { data, error } = await db.rpc('check_account', {
+    p_account: int(f, 'account_id'),
+    p_date: date(f),
+    p_statement: number(f, 'statement') as number,
+    p_note: text(f, 'note') ?? undefined,
+  });
+  if (error) return result(error, '');
+  const d = Number(data);
+  return result(
+    null,
+    d === 0
+      ? 'It matches.'
+      : `Difference: GH₵ ${Math.abs(d).toLocaleString('en-GB', { minimumFractionDigits: 2 })} ${d < 0 ? 'less' : 'more'} than the system shows. Look for an entry that is missing or wrong.`,
+  );
+}
+export async function saveAccount(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const kind = pick(f, 'kind', 'account_kind');
+  const name = text(f, 'name');
+  if (!name || !kind) return { ok: false, message: 'Give the account a name and choose its kind.' };
+  const row = {
+    name,
+    kind,
+    number: text(f, 'number'),
+    opening_balance: number(f, 'opening_balance') ?? 0,
+    active: f.get('active') !== 'no',
+  };
+  const id = number(f, 'id');
+  const { error } = id
+    ? await db.from('money_accounts').update(row).eq('id', id)
+    : await db.from('money_accounts').insert({ ...row, sort: 10 });
+  if (error?.code === '23505') return { ok: false, message: `There is already an account called ${name}.` };
+  return result(error, id ? 'Account saved' : `${name} added`);
+}
+export async function saveBooksStart(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  return result(
+    (
+      await db
+        .from('settings')
+        .update({ books_start: date(f, 'books_start') })
+        .eq('id', true)
+    ).error,
+    'Saved. Opening balances are as at this day.',
+  );
+}
+export async function cancelMoney(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const reason = text(f, 'reason') ?? text(f, 'why');
+  return result(
+    (await db.rpc('cancel_money', { p_table: need(f, 'table'), p_id: int(f, 'id'), p_reason: reason ?? '' })).error,
+    'Cancelled. It stays in the day book, marked cancelled, and no longer counts.',
+  );
+}
+export async function saveAsset(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const name = text(f, 'name');
+  if (!name) return { ok: false, message: 'Give the name, such as “Pen house B” or “Pick-up”.' };
+  const row = {
+    name,
+    bought_on: date(f, 'bought_on'),
+    cost: number(f, 'cost') ?? 0,
+    life_years: number(f, 'life_years') ?? 10,
+    note: text(f, 'note'),
+    active: f.get('active') !== 'no',
+  };
+  const id = number(f, 'id');
+  const { error } = id
+    ? await db.from('fixed_assets').update(row).eq('id', id)
+    : await db.from('fixed_assets').insert(row);
+  return result(error, id ? 'Saved' : `${name} added`);
+}
+
+// ---------------------------------------------------------------- payroll and tax
+export async function saveStaffPay(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const name = text(f, 'name');
+  const pay = number(f, 'monthly_pay');
+  if (!name || pay == null) return { ok: false, message: 'Give the name and the monthly pay.' };
+  const row = {
+    name,
+    job: text(f, 'job'),
+    monthly_pay: pay,
+    pays_ssnit: f.get('pays_ssnit') !== 'no',
+    ssnit_number: text(f, 'ssnit_number'),
+    active: f.get('active') !== 'no',
+  };
+  const id = number(f, 'id');
+  const { error } = id ? await db.from('staff_pay').update(row).eq('id', id) : await db.from('staff_pay').insert(row);
+  return result(error, id ? 'Saved' : `${name} added to the payroll`);
+}
+/** FR-PRL-02: the whole month in one step. Advance and PAYE come per person as advance_<id>, paye_<id>. */
+export async function runPayroll(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const month = text(f, 'month');
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return { ok: false, message: 'Choose the month.' };
+  const ids = f.getAll('staff').map(Number).filter(Number.isInteger);
+  const lines = ids.map((id) => ({
+    staff_id: id,
+    advance: number(f, `advance_${id}`) ?? 0,
+    paye: number(f, `paye_${id}`) ?? 0,
+  }));
+  const { error } = await db.rpc('run_payroll', {
+    p_month: `${month}-01`,
+    p_account: int(f, 'account_id'),
+    p_paid_on: date(f),
+    p_lines: lines,
+  });
+  return result(error, 'Wages paid. The payslips are ready below.');
+}
+export async function saveRates(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  return result(
+    (
+      await db
+        .from('settings')
+        .update({
+          ssnit_worker_pct: number(f, 'ssnit_worker_pct') ?? 5.5,
+          ssnit_farm_pct: number(f, 'ssnit_farm_pct') ?? 13,
+          payroll_rates_confirmed: f.get('confirmed') === 'yes',
+        })
+        .eq('id', true)
+    ).error,
+    'Rates saved',
+  );
+}
+/** FR-TAX-01: off at the start. Set with the accountant. */
+export async function saveTax(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const on = f.get('vat_on') === 'yes';
+  const rate = number(f, 'vat_rate') ?? 0;
+  if (on && rate <= 0) return { ok: false, message: 'Give the total tax rate on sales, as the accountant sets it.' };
+  return result(
+    (
+      await db
+        .from('settings')
+        .update({ vat_on: on, vat_rate: rate, tin: text(f, 'tin') })
+        .eq('id', true)
+    ).error,
+    on ? `Tax is on: ${rate}% is added to each sale from now on.` : 'Tax is off.',
+  );
+}

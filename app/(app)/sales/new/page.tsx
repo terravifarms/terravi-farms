@@ -35,6 +35,7 @@ export default async function NewSale() {
           bonusMin={s?.bonus_min_crates ?? 100}
           crateSize={s?.crate_size ?? 30}
           stock={stock ?? 0}
+          taxRate={s?.vat_on ? Number(s.vat_rate) : 0}
         />
       </section>
     </>

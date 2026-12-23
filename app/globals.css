@@ -1113,3 +1113,44 @@ input.code {
 .receipt header p {
   margin: 2px 0 8px;
 }
+
+/* ---------- money pages (phase 3) */
+.tabs a {
+  font: 600 1rem Barlow;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.tabs a[aria-current='page'] {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.tabs {
+  flex-wrap: wrap;
+}
+.daybook tr.first td {
+  border-top: 1px solid var(--line);
+}
+.daybook tr:not(.first) td {
+  border-top: 0;
+}
+b.bad {
+  color: var(--red);
+}
+.payslip {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.payslip table td:last-child {
+  text-align: right;
+}
+.cancel.edit > summary {
+  color: var(--green, inherit);
+}
+.datebar select {
+  width: auto;
+}

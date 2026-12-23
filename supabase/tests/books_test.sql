@@ -261,6 +261,87 @@ select pg_temp.eq('water used yesterday is 500 L against 2,000 L a day', (select
 select pg_temp.eq('Needs attention warns of the water drop', (select count(*) from public.current_alerts(public.farm_today()) where alert_key like 'wdrop:%' and message like 'Drop tank: 500 L used%'), 1::bigint);
 update public.settings set water_drop_pct = 80;
 select pg_temp.eq('a smaller drop than the setting does not warn', (select count(*) from public.water_drops(public.farm_today())), 0::bigint);
+-- 5. Money and accounts (phase 3)
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+create or replace function pg_temp.bal(n text) returns numeric language sql as $$ select balance from public.v_money_accounts where name = n $$;
+update public.money_accounts set opening_balance = case kind when 'cash' then 2350 when 'momo' then 500 else 10000 end;
+select pg_temp.eq('opening balances are kept', pg_temp.bal('Cash box') >= 2350 and pg_temp.bal('Bank account') = 10000, true);
+create temp table m0 as select pg_temp.bal('Cash box') cash, pg_temp.bal('MoMo wallet') momo, pg_temp.bal('Bank account') bank;
+-- AT-33: a cash sale and a confirmed MoMo payment
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select public.create_sale(null, 'Walk-in', null, 'sale', null, null, '[{"size_id": 3, "crates": 2, "price": 60}]'::jsonb, 120, 'cash');
+create temp table mm as select public.create_sale(null, 'Kofi', null, 'sale', null, null, '[{"size_id": 3, "crates": 1, "price": 60}]'::jsonb, 60, 'momo', 'TX-77') id;
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.eq('cash sale: the cash box goes up by 120', pg_temp.bal('Cash box') - (select cash from m0), 120::numeric);
+select pg_temp.eq('MoMo not yet confirmed: the wallet does not move', pg_temp.bal('MoMo wallet') - (select momo from m0), 0::numeric);
+select public.confirm_payment((select id from public.payments where sale_id = (select id from mm)), true);
+select pg_temp.eq('confirmed MoMo: the wallet goes up by 60', pg_temp.bal('MoMo wallet') - (select momo from m0), 60::numeric);
+-- AT-32: 20 bags of feed on credit, then part paid from the bank
+insert into public.suppliers (name, phone) values ('Agrifeed', '0244000000');
+create temp table feed0 as select public.item_balance(id) bags from public.items where name = 'Layer feed';
+select public.record_expense(public.farm_today(), 'feed', 5000, null, (select id from public.suppliers where name = 'Agrifeed'), null, '20 bags',
+  (select id from public.items where name = 'Layer feed'), 20);
+select pg_temp.eq('feed stock goes up by 20', (select public.item_balance(id) from public.items where name = 'Layer feed') - (select bags from feed0), 20::numeric);
+select pg_temp.eq('the bag cost is kept on the item', (select cost_price from public.items where name = 'Layer feed'), 250.00);
+select pg_temp.eq('the farm owes the supplier 5000', (select owed from public.v_supplier_balances where name = 'Agrifeed'), 5000::numeric);
+select public.pay_supplier((select id from public.suppliers where name = 'Agrifeed'), (select id from public.money_accounts where name = 'Bank account'), public.farm_today(), 3000);
+select pg_temp.eq('supplier owed less after paying part', (select owed from public.v_supplier_balances where name = 'Agrifeed'), 2000::numeric);
+select pg_temp.eq('bank down by the payment', pg_temp.bal('Bank account'), 7000::numeric);
+select pg_temp.fails('cannot pay a supplier more than is owed', $q$select public.pay_supplier((select id from public.suppliers where name = 'Agrifeed'), 3, public.farm_today(), 2500)$q$, 'owes this supplier only');
+-- FR-EXP-04 and 05
+select pg_temp.fails('no payment larger than the account', $q$select public.record_expense(public.farm_today(), 'repairs', 99999, 1, null, 'Mason')$q$, 'Only GH₵');
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+create temp table fuel as select public.record_expense(public.farm_today(), 'fuel', 150, (select id from public.money_accounts where name = 'Cash box'), null, 'Taxi', 'Vet visit') id;
+select pg_temp.fails('staff cannot pay from the bank', $q$select public.record_expense(public.farm_today(), 'fuel', 10, 3, null, 'x')$q$, 'Only the admin pays from');
+select pg_temp.fails('staff cannot pay suppliers', $q$select public.pay_supplier(1, 1, public.farm_today(), 10)$q$, 'Only the admin');
+select pg_temp.fails('staff cannot move money', $q$select public.transfer_money(1, 3, public.farm_today(), 10)$q$, 'Only the admin');
+select pg_temp.eq('staff see no money accounts or books', (select count(*) from public.v_money_accounts) + (select count(*) from public.v_ledger), 0::bigint);
+select pg_temp.eq('staff see their own expense', (select count(*) from public.expenses where id = (select id from fuel)), 1::bigint);
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.eq('the cash expense comes out of the cash box', pg_temp.bal('Cash box') - (select cash from m0), (120 - 150)::numeric);
+-- FR-BNK-04, transfer and cancel
+create temp table trf as select public.transfer_money(1, 3, public.farm_today(), 1000, 'Day''s cash to the bank') id;
+select pg_temp.eq('transfer: cash down, bank up', (pg_temp.bal('Cash box') - (select cash from m0), pg_temp.bal('Bank account'))::text, '(-1030.00,8000.00)');
+select public.cancel_money('transfers', (select id from trf), 'Bank was closed');
+select pg_temp.eq('a cancelled transfer puts the money back', pg_temp.bal('Bank account'), 7000::numeric);
+select pg_temp.eq('and it stays in the day book, marked cancelled', (select bool_and(cancelled) from public.v_ledger where voucher_no = 'TRF-' || (select id from trf)), true);
+-- AT-34: statement GH₵ 100 lower
+select pg_temp.eq('bank statement 100 lower shows a difference of -100', public.check_account(3, public.farm_today(), 6900), -100::numeric);
+-- AT-36 and BR-17: 1,200 - 66 - 200 = 934
+insert into public.staff_pay (name, job, monthly_pay) values ('Ama', 'Egg collector', 1200);
+select public.record_expense(public.farm_today(), 'advance', 200, 1, p_staff => (select id from public.staff_pay where name = 'Ama'));
+select pg_temp.eq('the advance is owed back', (select advance_owed from public.v_staff_pay where name = 'Ama'), 200::numeric);
+select public.run_payroll(date_trunc('month', public.farm_today())::date, 3, public.farm_today(),
+  jsonb_build_array(jsonb_build_object('staff_id', (select id from public.staff_pay where name = 'Ama'), 'advance', 200)));
+select pg_temp.eq('take-home pay 934', (select net from public.pay_lines where name = 'Ama'), 934.00);
+select pg_temp.eq('SSNIT owed is worker 66 + farm 156', (select sum(credit - debit) from public.v_ledger where ledger_key = 'duty:ssnit' and not cancelled), 222.00);
+select pg_temp.eq('the advance is taken off', (select advance_owed from public.v_staff_pay where name = 'Ama'), 0::numeric);
+select pg_temp.fails('the same month cannot be paid twice', $q$select public.run_payroll(date_trunc('month', public.farm_today())::date, 3, public.farm_today(), '[{"staff_id": 1}]')$q$, 'already paid');
+-- FR-ACC-01: every entry in the day book balances, and so do the books
+select pg_temp.eq('every day book entry balances', (select count(*) from (select voucher_no from public.v_ledger group by 1 having sum(debit) <> sum(credit)) x), 0::bigint);
+select pg_temp.eq('cash flow: start + in - out = end', (select bool_and(start_balance + money_in - money_out = end_balance) from public.cash_flow(public.farm_today() - 30, public.farm_today())), true);
+select pg_temp.eq('profit and loss: today''s egg sales match the sales (and are not 0)', (select amount from public.profit_loss(public.farm_today(), public.farm_today()) where ledger = 'Egg sales'),
+  (select nullif(sum(total_amount), 0) from public.sales where released_on = public.farm_today() and purpose in ('sale','loan')));
+select pg_temp.eq('profit and loss: the taxi fare is spending', (select amount from public.profit_loss(public.farm_today(), public.farm_today()) where ledger = 'Fuel and transport'), 150::numeric);
+select pg_temp.eq('profit and loss: wages and the farm''s SSNIT', (select string_agg(ledger || ' ' || amount, ', ' order by ledger) from public.profit_loss(public.farm_today(), public.farm_today()) where ledger in ('Wages', 'SSNIT (farm share)')),
+  'SSNIT (farm share) 156.00, Wages 1200.00');
+select pg_temp.eq('balance sheet: the supplier is owed 2000', (select amount from public.balance_sheet(public.farm_today()) where side = 'owes' and ledger = 'Suppliers'), 2000::numeric);
+select pg_temp.eq('balance sheet: feed in store at cost', (select amount from public.balance_sheet(public.farm_today()) where ledger = 'Stock in store') >= 5000, true);
+select pg_temp.eq('balance sheet: owner''s share = has - owes',
+  (select sum(case side when 'has' then amount when 'owes' then -amount else -amount end) from public.balance_sheet(public.farm_today())), 0::numeric);
+create temp table used0 as select coalesce((public.farm_costs(public.farm_today(), public.farm_today())->>'used_total')::numeric, 0) v;
+insert into public.item_movements (item_id, move_date, direction, quantity, particulars)
+  select id, public.farm_today(), 'out', 2, 'To Block A' from public.items where name = 'Layer feed';
+select pg_temp.eq('farm costs: 2 bags of feed used count at 250 each', (public.farm_costs(public.farm_today(), public.farm_today())->>'used_total')::numeric - (select v from used0), 500::numeric);
+select pg_temp.eq('and they become feed spending in profit and loss', (select amount from public.profit_loss(public.farm_today(), public.farm_today()) where ledger = 'Feed') >= 500, true);
+-- FR-TAX: off at the start, then on at 10%
+select pg_temp.eq('tax is off at the start', (select vat_on from public.settings), false);
+update public.settings set vat_on = true, vat_rate = 10, tin = 'P0012345678';
+create temp table tx as select public.create_sale(null, 'Taxed', null, 'sale', null, null, '[{"size_id": 3, "crates": 2, "price": 50}]'::jsonb, 110, 'cash') id;
+select pg_temp.eq('tax is added to the amount to pay', (select total_amount::text || ' ' || tax_amount from public.sales where id = (select id from tx)), '110.00 10.00');
+select pg_temp.eq('monthly tax report', (public.tax_report(public.farm_today(), public.farm_today())->>'tax_charged')::numeric, 10.00);
+select pg_temp.eq('day book entries still balance with tax', (select count(*) from (select voucher_no from public.v_ledger group by 1 having sum(debit) <> sum(credit)) x), 0::bigint);
+update public.settings set vat_on = false;
 select public.close_day(public.farm_today(), public.eggs_in_stock()::int, null);
 select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
 select pg_temp.fails('closed day is locked for workers', $q$insert into public.egg_collections (room_id, collect_date, slot_id, eggs) select r.id, public.farm_today(), 4, 5 from public.rooms r where code='B1'$q$, 'closed');

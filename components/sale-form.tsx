@@ -28,6 +28,7 @@ export function SaleForm({
   bonusMin,
   stock,
   crateSize,
+  taxRate = 0,
 }: {
   /** The login typing the sale. A sale typed without network waits on this device under this login. */
   user: string;
@@ -37,6 +38,8 @@ export function SaleForm({
   bonusMin: number;
   stock: number;
   crateSize: number;
+  /** FR-TAX-02: when tax is on, it is added to the amount to pay of a sale or a loan. */
+  taxRate?: number;
 }) {
   const first = {
     customer: '',
@@ -75,7 +78,10 @@ export function SaleForm({
     );
   const free = f.purpose === 'gift';
   const value = (l: Line) => Number(l.price || 0) * (Number(l.crates || 0) + Number(l.loose || 0) / crateSize);
-  const total = free ? 0 : lines.reduce((t, l) => t + value(l), 0);
+  const before = free ? 0 : lines.reduce((t, l) => t + value(l), 0);
+  const taxed = taxRate > 0 && (f.purpose === 'sale' || f.purpose === 'loan');
+  const tax = taxed ? Math.round(before * taxRate) / 100 : 0;
+  const total = before + tax;
   const eggs = lines.reduce(
     (t, l) => t + (Number(l.crates || 0) + Number(l.bonus || 0)) * crateSize + Number(l.loose || 0),
     0,
@@ -259,6 +265,7 @@ export function SaleForm({
               .filter((l) => Number(l.crates) && l.price !== '')
               .map((l) => `${num(Number(l.crates))} crates × GH₵ ${l.price}`)
               .join(' + ')}
+            {tax > 0 && ` + tax ${taxRate}% (${cedis(tax)})`}
           </small>
         </div>
       )}

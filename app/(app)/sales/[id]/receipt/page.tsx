@@ -19,11 +19,12 @@ export default async function Receipt({ params }: { params: Promise<{ id: string
   const { db } = await pageFor('/sales');
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const [{ data: s }, { data: items }, { data: pays }, { data: set }] = await Promise.all([
+  const [{ data: s }, { data: tx }, { data: items }, { data: pays }, { data: set }] = await Promise.all([
     db.from('v_sales').select('*, customers(phone)').eq('id', id).maybeSingle(),
+    db.from('sales').select('tax_rate, tax_amount').eq('id', id).maybeSingle(),
     db.from('sale_items').select('*, egg_sizes(name)').eq('sale_id', id).order('id'),
     db.from('payments').select('amount, method, reference, status, paid_on').eq('sale_id', id).order('id'),
-    db.from('settings').select('farm_name, farm_phone, crate_size').single(),
+    db.from('settings').select('farm_name, farm_phone, crate_size, tin').single(),
   ]);
   if (!s) notFound();
   const { data: clerk } = s.recorded_by
@@ -47,6 +48,7 @@ export default async function Receipt({ params }: { params: Promise<{ id: string
     `Date: ${day(s.sale_date)}`,
     `To: ${s.buyer ?? ''}`,
     ...lines.map((l) => `${l.size}: ${qty(l)}${l.price != null ? ` × GH₵ ${l.price}` : ''} = ${cedis(l.total)}`),
+    ...(Number(tx?.tax_amount) > 0 ? [`Tax ${Number(tx!.tax_rate)}%: ${cedis(tx!.tax_amount)}`] : []),
     `Amount to pay: ${s.total_amount == null ? 'price to be set' : cedis(s.total_amount)}`,
     `Paid: ${cedis(s.paid)}${waiting.length ? ` (${cedis(s.waiting_confirmation)} waiting for confirmation)` : ''}`,
     ...(Number(s.owing) > 0 ? [`Still owed: ${cedis(s.owing)}`] : []),
@@ -69,6 +71,7 @@ export default async function Receipt({ params }: { params: Promise<{ id: string
         <header>
           <h2>{farm}</h2>
           {set?.farm_phone && <p>Tel. {set.farm_phone}</p>}
+          {Number(tx?.tax_amount) > 0 && set?.tin && <p>TIN {set.tin}</p>}
           <p>
             Receipt no. <b>{s.id}</b> · {day(s.sale_date)}
           </p>
@@ -104,6 +107,18 @@ export default async function Receipt({ params }: { params: Promise<{ id: string
             ))}
           </tbody>
           <tfoot>
+            {Number(tx?.tax_amount) > 0 && (
+              <>
+                <tr>
+                  <td colSpan={3}>Before tax</td>
+                  <td className="n">{cedis(Number(s.total_amount) - Number(tx!.tax_amount))}</td>
+                </tr>
+                <tr>
+                  <td colSpan={3}>Tax ({Number(tx!.tax_rate)}%)</td>
+                  <td className="n">{cedis(tx!.tax_amount)}</td>
+                </tr>
+              </>
+            )}
             <tr className="total">
               <td colSpan={3}>Amount to pay</td>
               <td className="n">{s.total_amount == null ? 'Price to be set' : cedis(s.total_amount)}</td>

@@ -108,6 +108,7 @@ export type Database = {
       };
       bird_changes: {
         Row: {
+          account_id: number | null;
           amount: number | null;
           birds: number;
           buyer: string | null;
@@ -124,6 +125,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          account_id?: number | null;
           amount?: number | null;
           birds: number;
           buyer?: string | null;
@@ -139,6 +141,7 @@ export type Database = {
           to_flock_id?: number | null;
         };
         Update: {
+          account_id?: number | null;
           amount?: number | null;
           birds?: number;
           buyer?: string | null;
@@ -154,6 +157,20 @@ export type Database = {
           to_flock_id?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'bird_changes_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bird_changes_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'bird_changes_flock_id_fkey';
             columns: ['flock_id'];
@@ -685,6 +702,166 @@ export type Database = {
         };
         Relationships: [];
       };
+      expenses: {
+        Row: {
+          account_id: number | null;
+          amount: number;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          category: Database['public']['Enums']['expense_category'];
+          created_at: string;
+          details: string | null;
+          expense_date: string;
+          id: number;
+          item_id: number | null;
+          payee: string | null;
+          quantity: number | null;
+          recorded_by: string | null;
+          staff_id: number | null;
+          supplier_id: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id?: number | null;
+          amount: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          category: Database['public']['Enums']['expense_category'];
+          created_at?: string;
+          details?: string | null;
+          expense_date: string;
+          id?: never;
+          item_id?: number | null;
+          payee?: string | null;
+          quantity?: number | null;
+          recorded_by?: string | null;
+          staff_id?: number | null;
+          supplier_id?: number | null;
+        };
+        Update: {
+          account_id?: number | null;
+          amount?: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          category?: Database['public']['Enums']['expense_category'];
+          created_at?: string;
+          details?: string | null;
+          expense_date?: string;
+          id?: never;
+          item_id?: number | null;
+          payee?: string | null;
+          quantity?: number | null;
+          recorded_by?: string | null;
+          staff_id?: number | null;
+          supplier_id?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'expenses_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_cancelled_by_fkey';
+            columns: ['cancelled_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_item_id_fkey';
+            columns: ['item_id'];
+            isOneToOne: false;
+            referencedRelation: 'items';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_item_id_fkey';
+            columns: ['item_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_item_stock';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_staff_id_fkey';
+            columns: ['staff_id'];
+            isOneToOne: false;
+            referencedRelation: 'staff_pay';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_staff_id_fkey';
+            columns: ['staff_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_staff_pay';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_supplier_id_fkey';
+            columns: ['supplier_id'];
+            isOneToOne: false;
+            referencedRelation: 'suppliers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'expenses_supplier_id_fkey';
+            columns: ['supplier_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_supplier_balances';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      fixed_assets: {
+        Row: {
+          active: boolean;
+          bought_on: string;
+          cost: number;
+          id: number;
+          life_years: number;
+          name: string;
+          note: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          bought_on: string;
+          cost: number;
+          id?: never;
+          life_years: number;
+          name: string;
+          note?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          bought_on?: string;
+          cost?: number;
+          id?: never;
+          life_years?: number;
+          name?: string;
+          note?: string | null;
+        };
+        Relationships: [];
+      };
       flocks: {
         Row: {
           age_days_at_placement: number;
@@ -744,6 +921,7 @@ export type Database = {
           batch_no: string | null;
           created_at: string;
           direction: Database['public']['Enums']['move_direction'];
+          expense_id: number | null;
           expiry_date: string | null;
           id: number;
           item_id: number;
@@ -761,6 +939,7 @@ export type Database = {
           batch_no?: string | null;
           created_at?: string;
           direction: Database['public']['Enums']['move_direction'];
+          expense_id?: number | null;
           expiry_date?: string | null;
           id?: never;
           item_id: number;
@@ -777,6 +956,7 @@ export type Database = {
           batch_no?: string | null;
           created_at?: string;
           direction?: Database['public']['Enums']['move_direction'];
+          expense_id?: number | null;
           expiry_date?: string | null;
           id?: never;
           item_id?: number;
@@ -790,6 +970,13 @@ export type Database = {
           unit_cost?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: 'item_movements_expense_id_fkey';
+            columns: ['expense_id'];
+            isOneToOne: false;
+            referencedRelation: 'expenses';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'item_movements_item_id_fkey';
             columns: ['item_id'];
@@ -879,8 +1066,177 @@ export type Database = {
         };
         Relationships: [];
       };
+      money_accounts: {
+        Row: {
+          active: boolean;
+          id: number;
+          kind: Database['public']['Enums']['account_kind'];
+          name: string;
+          number: string | null;
+          opening_balance: number;
+          sort: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          id?: never;
+          kind: Database['public']['Enums']['account_kind'];
+          name: string;
+          number?: string | null;
+          opening_balance?: number;
+          sort?: number;
+        };
+        Update: {
+          active?: boolean;
+          id?: never;
+          kind?: Database['public']['Enums']['account_kind'];
+          name?: string;
+          number?: string | null;
+          opening_balance?: number;
+          sort?: number;
+        };
+        Relationships: [];
+      };
+      pay_lines: {
+        Row: {
+          advance: number;
+          gross: number;
+          id: number;
+          job: string | null;
+          name: string;
+          net: number;
+          paye: number;
+          run_id: number;
+          ssnit_farm: number;
+          ssnit_worker: number;
+          staff_id: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          advance?: number;
+          gross: number;
+          id?: never;
+          job?: string | null;
+          name: string;
+          net: number;
+          paye?: number;
+          run_id: number;
+          ssnit_farm: number;
+          ssnit_worker: number;
+          staff_id: number;
+        };
+        Update: {
+          advance?: number;
+          gross?: number;
+          id?: never;
+          job?: string | null;
+          name?: string;
+          net?: number;
+          paye?: number;
+          run_id?: number;
+          ssnit_farm?: number;
+          ssnit_worker?: number;
+          staff_id?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_lines_run_id_fkey';
+            columns: ['run_id'];
+            isOneToOne: false;
+            referencedRelation: 'pay_runs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'pay_lines_staff_id_fkey';
+            columns: ['staff_id'];
+            isOneToOne: false;
+            referencedRelation: 'staff_pay';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'pay_lines_staff_id_fkey';
+            columns: ['staff_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_staff_pay';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      pay_runs: {
+        Row: {
+          account_id: number;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          created_at: string;
+          id: number;
+          month: string;
+          paid_on: string;
+          recorded_by: string | null;
+          ssnit_farm_pct: number;
+          ssnit_worker_pct: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          id?: never;
+          month: string;
+          paid_on: string;
+          recorded_by?: string | null;
+          ssnit_farm_pct: number;
+          ssnit_worker_pct: number;
+        };
+        Update: {
+          account_id?: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          id?: never;
+          month?: string;
+          paid_on?: string;
+          recorded_by?: string | null;
+          ssnit_farm_pct?: number;
+          ssnit_worker_pct?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'pay_runs_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'pay_runs_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'pay_runs_cancelled_by_fkey';
+            columns: ['cancelled_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'pay_runs_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       payments: {
         Row: {
+          account_id: number | null;
           amount: number;
           confirmed_at: string | null;
           confirmed_by: string | null;
@@ -898,6 +1254,7 @@ export type Database = {
         };
         ComputedFields: 'counts_as_paid';
         Insert: {
+          account_id?: number | null;
           amount: number;
           confirmed_at?: string | null;
           confirmed_by?: string | null;
@@ -913,6 +1270,7 @@ export type Database = {
           status?: Database['public']['Enums']['pay_status'];
         };
         Update: {
+          account_id?: number | null;
           amount?: number;
           confirmed_at?: string | null;
           confirmed_by?: string | null;
@@ -928,6 +1286,20 @@ export type Database = {
           status?: Database['public']['Enums']['pay_status'];
         };
         Relationships: [
+          {
+            foreignKeyName: 'payments_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'payments_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'payments_confirmed_by_fkey';
             columns: ['confirmed_by'];
@@ -1008,6 +1380,65 @@ export type Database = {
           username?: string | null;
         };
         Relationships: [];
+      };
+      reconciliations: {
+        Row: {
+          account_id: number;
+          check_date: string;
+          created_at: string;
+          difference: number | null;
+          id: number;
+          note: string | null;
+          recorded_by: string | null;
+          statement_balance: number;
+          system_balance: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id: number;
+          check_date: string;
+          created_at?: string;
+          difference?: never;
+          id?: never;
+          note?: string | null;
+          recorded_by?: string | null;
+          statement_balance: number;
+          system_balance: number;
+        };
+        Update: {
+          account_id?: number;
+          check_date?: string;
+          created_at?: string;
+          difference?: never;
+          id?: never;
+          note?: string | null;
+          recorded_by?: string | null;
+          statement_balance?: number;
+          system_balance?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reconciliations_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reconciliations_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reconciliations_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       rooms: {
         Row: {
@@ -1121,10 +1552,13 @@ export type Database = {
           released_on: string | null;
           sale_date: string;
           status: Database['public']['Enums']['sale_status'];
+          tax_amount: number;
+          tax_rate: number;
           total_amount: number | null;
           updated_at: string;
           updated_by: string | null;
           void_reason: string | null;
+          was_released_on: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -1143,10 +1577,13 @@ export type Database = {
           released_on?: string | null;
           sale_date: string;
           status?: Database['public']['Enums']['sale_status'];
+          tax_amount?: number;
+          tax_rate?: number;
           total_amount?: number | null;
           updated_at?: string;
           updated_by?: string | null;
           void_reason?: string | null;
+          was_released_on?: string | null;
         };
         Update: {
           buyer_name?: string | null;
@@ -1164,10 +1601,13 @@ export type Database = {
           released_on?: string | null;
           sale_date?: string;
           status?: Database['public']['Enums']['sale_status'];
+          tax_amount?: number;
+          tax_rate?: number;
           total_amount?: number | null;
           updated_at?: string;
           updated_by?: string | null;
           void_reason?: string | null;
+          was_released_on?: string | null;
         };
         Relationships: [
           {
@@ -1231,6 +1671,7 @@ export type Database = {
           bird_capacity: number;
           bonus_min_crates: number;
           bonus_pct: number;
+          books_start: string;
           broken_in_total: boolean;
           crate_size: number;
           farm_name: string;
@@ -1238,11 +1679,17 @@ export type Database = {
           id: boolean;
           late_entry_days: number;
           mortality_alert_pct: number;
+          payroll_rates_confirmed: boolean;
           production_drop_points: number;
+          ssnit_farm_pct: number;
+          ssnit_worker_pct: number;
           summary_email: string | null;
           summary_whatsapp: string | null;
+          tin: string | null;
           unpaid_alert_days: number;
           updated_at: string;
+          vat_on: boolean;
+          vat_rate: number;
           water_drop_pct: number;
           water_litres_per_1000: number;
         };
@@ -1251,6 +1698,7 @@ export type Database = {
           bird_capacity?: number;
           bonus_min_crates?: number;
           bonus_pct?: number;
+          books_start?: string;
           broken_in_total?: boolean;
           crate_size?: number;
           farm_name?: string;
@@ -1258,11 +1706,17 @@ export type Database = {
           id?: boolean;
           late_entry_days?: number;
           mortality_alert_pct?: number;
+          payroll_rates_confirmed?: boolean;
           production_drop_points?: number;
+          ssnit_farm_pct?: number;
+          ssnit_worker_pct?: number;
           summary_email?: string | null;
           summary_whatsapp?: string | null;
+          tin?: string | null;
           unpaid_alert_days?: number;
           updated_at?: string;
+          vat_on?: boolean;
+          vat_rate?: number;
           water_drop_pct?: number;
           water_litres_per_1000?: number;
         };
@@ -1270,6 +1724,7 @@ export type Database = {
           bird_capacity?: number;
           bonus_min_crates?: number;
           bonus_pct?: number;
+          books_start?: string;
           broken_in_total?: boolean;
           crate_size?: number;
           farm_name?: string;
@@ -1277,15 +1732,188 @@ export type Database = {
           id?: boolean;
           late_entry_days?: number;
           mortality_alert_pct?: number;
+          payroll_rates_confirmed?: boolean;
           production_drop_points?: number;
+          ssnit_farm_pct?: number;
+          ssnit_worker_pct?: number;
           summary_email?: string | null;
           summary_whatsapp?: string | null;
+          tin?: string | null;
           unpaid_alert_days?: number;
           updated_at?: string;
+          vat_on?: boolean;
+          vat_rate?: number;
           water_drop_pct?: number;
           water_litres_per_1000?: number;
         };
         Relationships: [];
+      };
+      staff_pay: {
+        Row: {
+          active: boolean;
+          id: number;
+          job: string | null;
+          monthly_pay: number;
+          name: string;
+          pays_ssnit: boolean;
+          profile_id: string | null;
+          ssnit_number: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          id?: never;
+          job?: string | null;
+          monthly_pay: number;
+          name: string;
+          pays_ssnit?: boolean;
+          profile_id?: string | null;
+          ssnit_number?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          id?: never;
+          job?: string | null;
+          monthly_pay?: number;
+          name?: string;
+          pays_ssnit?: boolean;
+          profile_id?: string | null;
+          ssnit_number?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'staff_pay_profile_id_fkey';
+            columns: ['profile_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      supplier_payments: {
+        Row: {
+          account_id: number;
+          amount: number;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          created_at: string;
+          id: number;
+          note: string | null;
+          pay_date: string;
+          recorded_by: string | null;
+          supplier_id: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id: number;
+          amount: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          id?: never;
+          note?: string | null;
+          pay_date: string;
+          recorded_by?: string | null;
+          supplier_id: number;
+        };
+        Update: {
+          account_id?: number;
+          amount?: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          id?: never;
+          note?: string | null;
+          pay_date?: string;
+          recorded_by?: string | null;
+          supplier_id?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'supplier_payments_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'supplier_payments_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'supplier_payments_cancelled_by_fkey';
+            columns: ['cancelled_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'supplier_payments_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'supplier_payments_supplier_id_fkey';
+            columns: ['supplier_id'];
+            isOneToOne: false;
+            referencedRelation: 'suppliers';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'supplier_payments_supplier_id_fkey';
+            columns: ['supplier_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_supplier_balances';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      suppliers: {
+        Row: {
+          active: boolean;
+          created_by: string | null;
+          id: number;
+          name: string;
+          opening_owed: number;
+          phone: string | null;
+          supplies: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          created_by?: string | null;
+          id?: never;
+          name: string;
+          opening_owed?: number;
+          phone?: string | null;
+          supplies?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          created_by?: string | null;
+          id?: never;
+          name?: string;
+          opening_owed?: number;
+          phone?: string | null;
+          supplies?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'suppliers_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       tank_readings: {
         Row: {
@@ -1332,6 +1960,92 @@ export type Database = {
             columns: ['tank_id'];
             isOneToOne: false;
             referencedRelation: 'water_tanks';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      transfers: {
+        Row: {
+          amount: number;
+          cancel_reason: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          created_at: string;
+          from_account: number;
+          id: number;
+          note: string | null;
+          recorded_by: string | null;
+          to_account: number;
+          transfer_date: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          from_account: number;
+          id?: never;
+          note?: string | null;
+          recorded_by?: string | null;
+          to_account: number;
+          transfer_date: string;
+        };
+        Update: {
+          amount?: number;
+          cancel_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_at?: string;
+          from_account?: number;
+          id?: never;
+          note?: string | null;
+          recorded_by?: string | null;
+          to_account?: number;
+          transfer_date?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'transfers_cancelled_by_fkey';
+            columns: ['cancelled_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'transfers_from_account_fkey';
+            columns: ['from_account'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'transfers_from_account_fkey';
+            columns: ['from_account'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'transfers_recorded_by_fkey';
+            columns: ['recorded_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'transfers_to_account_fkey';
+            columns: ['to_account'];
+            isOneToOne: false;
+            referencedRelation: 'money_accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'transfers_to_account_fkey';
+            columns: ['to_account'];
+            isOneToOne: false;
+            referencedRelation: 'v_money_accounts';
             referencedColumns: ['id'];
           },
         ];
@@ -1534,6 +2248,26 @@ export type Database = {
       };
     };
     Views: {
+      ledger_lines: {
+        Row: {
+          cancelled: boolean | null;
+          credit: number | null;
+          debit: number | null;
+          entry_date: string | null;
+          ledger: string | null;
+          ledger_group: string | null;
+          ledger_key: string | null;
+          narration: string | null;
+          party: string | null;
+          recorded_by: string | null;
+          source_id: number | null;
+          source_table: string | null;
+          voucher_no: string | null;
+          voucher_type: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       v_activity: {
         Row: {
           at: string | null;
@@ -1699,6 +2433,60 @@ export type Database = {
         };
         Relationships: [];
       };
+      v_ledger: {
+        Row: {
+          cancelled: boolean | null;
+          credit: number | null;
+          debit: number | null;
+          entry_date: string | null;
+          ledger: string | null;
+          ledger_group: string | null;
+          ledger_key: string | null;
+          narration: string | null;
+          party: string | null;
+          recorded_by: string | null;
+          source_id: number | null;
+          source_table: string | null;
+          voucher_no: string | null;
+          voucher_type: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      v_money_accounts: {
+        Row: {
+          active: boolean;
+          balance: number;
+          id: number;
+          kind: Database['public']['Enums']['account_kind'];
+          name: string;
+          number: string | null;
+          opening_balance: number;
+          sort: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean | null;
+          balance?: never;
+          id?: number | null;
+          kind?: Database['public']['Enums']['account_kind'] | null;
+          name?: string | null;
+          number?: string | null;
+          opening_balance?: number | null;
+          sort?: number | null;
+        };
+        Update: {
+          active?: boolean | null;
+          balance?: never;
+          id?: number | null;
+          kind?: Database['public']['Enums']['account_kind'] | null;
+          name?: string | null;
+          number?: string | null;
+          opening_balance?: number | null;
+          sort?: number | null;
+        };
+        Relationships: [];
+      };
       v_sales: {
         Row: {
           bonus_crates: number;
@@ -1768,6 +2556,51 @@ export type Database = {
           },
         ];
       };
+      v_staff_pay: {
+        Row: {
+          active: boolean;
+          advance_owed: number | null;
+          id: number;
+          job: string | null;
+          monthly_pay: number;
+          name: string;
+          pays_ssnit: boolean;
+          profile_id: string | null;
+          ssnit_number: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean | null;
+          advance_owed?: never;
+          id?: number | null;
+          job?: string | null;
+          monthly_pay?: number | null;
+          name?: string | null;
+          pays_ssnit?: boolean | null;
+          profile_id?: string | null;
+          ssnit_number?: string | null;
+        };
+        Update: {
+          active?: boolean | null;
+          advance_owed?: never;
+          id?: number | null;
+          job?: string | null;
+          monthly_pay?: number | null;
+          name?: string | null;
+          pays_ssnit?: boolean | null;
+          profile_id?: string | null;
+          ssnit_number?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'staff_pay_profile_id_fkey';
+            columns: ['profile_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       v_stock_by_size: {
         Row: {
           eggs: number | null;
@@ -1777,6 +2610,48 @@ export type Database = {
         };
         ComputedFields: never;
         Relationships: [];
+      };
+      v_supplier_balances: {
+        Row: {
+          active: boolean;
+          created_by: string | null;
+          id: number;
+          name: string;
+          opening_owed: number;
+          owed: number;
+          phone: string | null;
+          supplies: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean | null;
+          created_by?: string | null;
+          id?: number | null;
+          name?: string | null;
+          opening_owed?: number | null;
+          owed?: never;
+          phone?: string | null;
+          supplies?: string | null;
+        };
+        Update: {
+          active?: boolean | null;
+          created_by?: string | null;
+          id?: number | null;
+          name?: string | null;
+          opening_owed?: number | null;
+          owed?: never;
+          phone?: string | null;
+          supplies?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'suppliers_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
       };
       v_tank_use: {
         Row: {
@@ -1831,9 +2706,45 @@ export type Database = {
         Returns: number;
       };
       app_role: { Args: Record<PropertyKey, never>; Returns: Database['public']['Enums']['user_role'] };
+      asset_value: {
+        Args: {
+          a: Omit<
+            Database['public']['Tables']['fixed_assets']['Row'],
+            Database['public']['Tables']['fixed_assets']['ComputedFields']
+          >;
+          p_date: string;
+        };
+        Returns: number;
+      };
+      balance_sheet: {
+        Args: { p_date: string };
+        Returns: {
+          amount: number;
+          ledger: string;
+          ledger_group: string;
+          side: string;
+        }[];
+      };
       birds_at: { Args: { p_date: string; p_flock: number }; Returns: number };
       can_use_room: { Args: { p_room: number }; Returns: boolean };
+      cancel_money: { Args: { p_id: number; p_reason: string; p_table: string }; Returns: undefined };
       cancel_record: { Args: { p_id: number; p_reason: string; p_table: string }; Returns: undefined };
+      cash_flow: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          account: string;
+          account_id: number;
+          end_balance: number;
+          kind: Database['public']['Enums']['account_kind'];
+          money_in: number;
+          money_out: number;
+          start_balance: number;
+        }[];
+      };
+      check_account: {
+        Args: { p_account: number; p_date: string; p_note?: string; p_statement: number };
+        Returns: number;
+      };
       check_entry_date: {
         Args: { p_date: string; p_is_update: boolean; p_owner: string; p_reason: string };
         Returns: undefined;
@@ -1903,6 +2814,7 @@ export type Database = {
           water_used: number;
         }[];
       };
+      default_account: { Args: { p_kind: Database['public']['Enums']['account_kind'] }; Returns: number };
       egg_day: {
         Args: { p_date: string };
         Returns: {
@@ -1915,6 +2827,8 @@ export type Database = {
         }[];
       };
       eggs_in_stock: { Args: Record<PropertyKey, never>; Returns: number };
+      expense_label: { Args: { c: Database['public']['Enums']['expense_category'] }; Returns: string };
+      farm_costs: { Args: { p_from: string; p_to: string }; Returns: Json };
       farm_today: { Args: Record<PropertyKey, never>; Returns: string };
       flock_card: {
         Args: { p_flock: number };
@@ -1944,12 +2858,26 @@ export type Database = {
       };
       login_failed: { Args: { p_device: string; p_username: string; p_what?: string }; Returns: string };
       login_locked: { Args: { p_username: string }; Returns: string };
+      money_balance: { Args: { p_account: number; p_date?: string }; Returns: number };
       move_birds: {
         Args: { p_birds: number; p_date: string; p_from: number; p_note: string; p_to: number };
         Returns: undefined;
       };
+      need_money: { Args: { p_account: number; p_amount: number }; Returns: undefined };
+      pay_supplier: {
+        Args: { p_account: number; p_amount: number; p_date: string; p_note?: string; p_supplier: number };
+        Returns: number;
+      };
       period_summary: { Args: { p_from: string; p_to: string }; Returns: Json };
       price_sale_item: { Args: { p_item: number; p_price: number }; Returns: undefined };
+      profit_loss: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          amount: number;
+          ledger: string;
+          ledger_group: string;
+        }[];
+      };
       record_bird_change: {
         Args: {
           p_amount?: number;
@@ -1961,6 +2889,21 @@ export type Database = {
           p_note?: string;
           p_reason?: string;
           p_to?: number;
+        };
+        Returns: number;
+      };
+      record_expense: {
+        Args: {
+          p_account?: number;
+          p_amount: number;
+          p_category: Database['public']['Enums']['expense_category'];
+          p_date: string;
+          p_details?: string;
+          p_item?: number;
+          p_payee?: string;
+          p_quantity?: number;
+          p_staff?: number;
+          p_supplier?: number;
         };
         Returns: number;
       };
@@ -1994,9 +2937,15 @@ export type Database = {
           stage: Database['public']['Enums']['flock_stage'];
         }[];
       };
+      run_payroll: { Args: { p_account: number; p_lines: Json; p_month: string; p_paid_on: string }; Returns: number };
       sale_is_covered: { Args: { p_sale: number }; Returns: boolean };
       session_idle: { Args: { p_minutes: number }; Returns: boolean };
       session_state: { Args: { p_touch?: boolean }; Returns: string };
+      tax_report: { Args: { p_from: string; p_to: string }; Returns: Json };
+      transfer_money: {
+        Args: { p_amount: number; p_date: string; p_from: number; p_note?: string; p_to: number };
+        Returns: number;
+      };
       vaccines_due: {
         Args: { p_date: string; p_days?: number };
         Returns: {
@@ -2028,8 +2977,23 @@ export type Database = {
       };
     };
     Enums: {
+      account_kind: 'cash' | 'momo' | 'bank';
       adjust_reason: 'opening' | 'bought_in' | 'damaged' | 'own_use' | 'count_correction';
       bird_change_kind: 'placed' | 'sold' | 'moved' | 'recount';
+      expense_category:
+        | 'feed'
+        | 'medicine'
+        | 'wages'
+        | 'fuel'
+        | 'repairs'
+        | 'utilities'
+        | 'packaging'
+        | 'birds'
+        | 'other'
+        | 'advance'
+        | 'ssnit'
+        | 'paye'
+        | 'vat';
       flock_stage: 'brooding' | 'growing' | 'laying';
       item_category: 'feed' | 'medicine' | 'vaccine' | 'vitamin' | 'packaging' | 'other';
       move_direction: 'in' | 'out' | 'adjust';
@@ -2150,8 +3114,24 @@ export const Constants = {
   },
   public: {
     Enums: {
+      account_kind: ['cash', 'momo', 'bank'],
       adjust_reason: ['opening', 'bought_in', 'damaged', 'own_use', 'count_correction'],
       bird_change_kind: ['placed', 'sold', 'moved', 'recount'],
+      expense_category: [
+        'feed',
+        'medicine',
+        'wages',
+        'fuel',
+        'repairs',
+        'utilities',
+        'packaging',
+        'birds',
+        'other',
+        'advance',
+        'ssnit',
+        'paye',
+        'vat',
+      ],
       flock_stage: ['brooding', 'growing', 'laying'],
       item_category: ['feed', 'medicine', 'vaccine', 'vitamin', 'packaging', 'other'],
       move_direction: ['in', 'out', 'adjust'],

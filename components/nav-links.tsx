@@ -5,7 +5,19 @@ import { usePathname, useSearchParams } from 'next/navigation';
 
 type Item = { href: string; label: string };
 // Pages that can show an earlier day. Moving between them keeps the day chosen (FR-RPT-06).
-const DATED = ['/dashboard', '/summary', '/eggs', '/birds', '/stock', '/sales', '/payments', '/water', '/reports'];
+const DATED = [
+  '/dashboard',
+  '/summary',
+  '/eggs',
+  '/birds',
+  '/stock',
+  '/sales',
+  '/payments',
+  '/expenses',
+  '/money',
+  '/water',
+  '/reports',
+];
 
 function Links({ items, date }: { items: Item[]; date?: string | null }) {
   const path = usePathname();

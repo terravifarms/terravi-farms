@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getMe, navFor } from '@/lib/auth';
 import type { Database } from '@/lib/database';
 import { createClient } from '@/lib/supabase/server';
+import { tallyXml, type LedgerLine } from '@/lib/tally';
 
 // CSV opens straight in Excel. The signed-in user's access rules apply to every row.
 type Source = keyof Database['public']['Tables'] | keyof Database['public']['Views'];
@@ -78,6 +79,55 @@ export async function GET(req: NextRequest) {
     const { data, error } = await db.rpc('day_totals', { p_from: from, p_to: to });
     if (error) return new NextResponse(error.message, { status: 500 });
     return file(type, (data ?? []) as unknown as Record<string, unknown>[]);
+  }
+  // The books for the accountant, as Excel (CSV) or a Tally import file (FR-ACC-05). Main admin only.
+  if (type === 'daybook' || type === 'tally') {
+    if (!me?.active || !navFor(me).some((n) => n.href === '/books'))
+      return new NextResponse('Not allowed', { status: 403 });
+    const from = ok(p.get('from'));
+    const to = ok(p.get('to'));
+    if (!from || !to) return new NextResponse('Choose the dates', { status: 400 });
+    const db = await createClient();
+    const lines: LedgerLine[] = [];
+    for (let at = 0; ; at += 1000) {
+      const { data, error } = await db
+        .from('v_ledger')
+        .select(
+          'voucher_no,voucher_type,entry_date,ledger_key,ledger,ledger_group,debit,credit,narration,cancelled,party',
+        )
+        .gte('entry_date', from)
+        .lte('entry_date', to)
+        .order('entry_date')
+        .order('voucher_no')
+        .order('debit', { ascending: false })
+        .range(at, at + 999);
+      if (error) return new NextResponse(error.message, { status: 500 });
+      lines.push(...((data ?? []) as LedgerLine[]));
+      if (!data || data.length < 1000) break;
+    }
+    if (type === 'daybook')
+      return file(
+        `books-${from}-${to}`,
+        lines.map((l) => ({
+          date: l.entry_date,
+          voucher_no: l.voucher_no,
+          type: l.voucher_type,
+          account: l.ledger,
+          group: l.ledger_group,
+          debit: l.debit,
+          credit: l.credit,
+          narration: l.narration,
+          cancelled: l.cancelled ? 'yes' : '',
+        })),
+      );
+    const { data: set } = await db.from('settings').select('farm_name').single();
+    return new NextResponse(tallyXml(lines, set?.farm_name ?? ''), {
+      headers: {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Content-Disposition': `attachment; filename="terravi-tally-${from}-${to}.xml"`,
+        'Cache-Control': 'no-store',
+      },
+    });
   }
   if (!me?.active || !navFor(me).some((n) => n.href === '/reports'))
     return new NextResponse('Not allowed', { status: 403 });
