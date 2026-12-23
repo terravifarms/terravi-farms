@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Trend } from '@/components/trend';
+import { Trend, type DayRow } from '@/components/trend';
 import { Crates, DateBar, Empty, Head, Stat } from '@/components/ui';
 import { ackAlert } from '@/lib/actions';
 import { isBoss, pageFor } from '@/lib/auth';
@@ -25,7 +25,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     db.rpc('room_day', { p_date: date }),
     db.rpc('current_alerts', { p_date: date }),
     db.from('v_activity').select('*').gte('at', `${today()}T00:00:00Z`).order('at', { ascending: false }).limit(8),
-    db.rpc('daily_trend', { p_to: date, p_days: 14 }),
+    db.rpc('day_totals', { p_from: new Date(Date.parse(date) - 13 * 864e5).toISOString().slice(0, 10), p_to: date }),
     db.from('profiles').select('id, full_name'),
     db.from('collection_slots').select('id, label').eq('active', true).order('slot_time'),
     db.from('egg_collections').select('slot_id').eq('collect_date', date),
@@ -184,8 +184,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </section>
       <div className="two">
         <section className="card">
-          <h2>Eggs collected, last 14 days</h2>
-          <Trend rows={trend ?? []} />
+          <h2>Last 14 days</h2>
+          <Trend rows={((trend ?? []) as DayRow[]).toReversed()} />
         </section>
         <section className="card">
           <h2>Who owes the most</h2>

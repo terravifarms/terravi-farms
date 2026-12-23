@@ -1,5 +1,6 @@
 'use client';
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { State } from '@/lib/actions';
 import { cedis, cratesFor, num, suggestBonus, today } from '@/lib/format';
@@ -51,6 +52,7 @@ export function SaleForm({
   const [f, setF] = useState(first);
   // "Paid now" follows the amount to pay until the clerk types their own figure (FR-SAL-13).
   const [typed, setTyped] = useState(false);
+  const [saleNo, setSaleNo] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([{ ...blank }]);
   const [state, setState] = useState<State>(null);
   const [busy, start] = useTransition();
@@ -118,6 +120,7 @@ export function SaleForm({
           setState({ ok: false, message: r.errors.join(' ') });
           return;
         }
+        setSaleNo(r.status === 'sent' ? (r.messages.join(' ').match(/Sale (\d+) saved/)?.[1] ?? null) : null);
         setState(
           r.status === 'sent'
             ? { ok: true, message: r.messages.join(' ') }
@@ -322,6 +325,11 @@ export function SaleForm({
         <span role="status" className={state ? (state.ok ? 'good' : 'bad') : ''}>
           {state?.message}
         </span>
+        {saleNo && state?.ok && (
+          <Link className="btn quiet" href={`/sales/${saleNo}/receipt`}>
+            Receipt
+          </Link>
+        )}
       </div>
     </form>
   );

@@ -1234,12 +1234,16 @@ export type Database = {
           broken_in_total: boolean;
           crate_size: number;
           farm_name: string;
+          farm_phone: string | null;
           id: boolean;
           late_entry_days: number;
           mortality_alert_pct: number;
           production_drop_points: number;
+          summary_email: string | null;
+          summary_whatsapp: string | null;
           unpaid_alert_days: number;
           updated_at: string;
+          water_drop_pct: number;
           water_litres_per_1000: number;
         };
         ComputedFields: never;
@@ -1250,12 +1254,16 @@ export type Database = {
           broken_in_total?: boolean;
           crate_size?: number;
           farm_name?: string;
+          farm_phone?: string | null;
           id?: boolean;
           late_entry_days?: number;
           mortality_alert_pct?: number;
           production_drop_points?: number;
+          summary_email?: string | null;
+          summary_whatsapp?: string | null;
           unpaid_alert_days?: number;
           updated_at?: string;
+          water_drop_pct?: number;
           water_litres_per_1000?: number;
         };
         Update: {
@@ -1265,12 +1273,16 @@ export type Database = {
           broken_in_total?: boolean;
           crate_size?: number;
           farm_name?: string;
+          farm_phone?: string | null;
           id?: boolean;
           late_entry_days?: number;
           mortality_alert_pct?: number;
           production_drop_points?: number;
+          summary_email?: string | null;
+          summary_whatsapp?: string | null;
           unpaid_alert_days?: number;
           updated_at?: string;
+          water_drop_pct?: number;
           water_litres_per_1000?: number;
         };
         Relationships: [];
@@ -1334,6 +1346,7 @@ export type Database = {
           item_id: number | null;
           kind: Database['public']['Enums']['treatment_kind'];
           note: string | null;
+          plan_id: number | null;
           product_name: string;
           recorded_by: string | null;
           route: string | null;
@@ -1349,6 +1362,7 @@ export type Database = {
           item_id?: number | null;
           kind: Database['public']['Enums']['treatment_kind'];
           note?: string | null;
+          plan_id?: number | null;
           product_name: string;
           recorded_by?: string | null;
           route?: string | null;
@@ -1363,6 +1377,7 @@ export type Database = {
           item_id?: number | null;
           kind?: Database['public']['Enums']['treatment_kind'];
           note?: string | null;
+          plan_id?: number | null;
           product_name?: string;
           recorded_by?: string | null;
           route?: string | null;
@@ -1388,6 +1403,13 @@ export type Database = {
             columns: ['item_id'];
             isOneToOne: false;
             referencedRelation: 'v_item_stock';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'treatments_plan_id_fkey';
+            columns: ['plan_id'];
+            isOneToOne: false;
+            referencedRelation: 'vaccine_plan';
             referencedColumns: ['id'];
           },
           {
@@ -1426,6 +1448,58 @@ export type Database = {
             columns: ['user_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      vaccine_plan: {
+        Row: {
+          active: boolean;
+          age_days: number;
+          created_on: string;
+          id: number;
+          item_id: number | null;
+          kind: Database['public']['Enums']['treatment_kind'];
+          name: string;
+          note: string | null;
+          route: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          active?: boolean;
+          age_days: number;
+          created_on?: string;
+          id?: never;
+          item_id?: number | null;
+          kind?: Database['public']['Enums']['treatment_kind'];
+          name: string;
+          note?: string | null;
+          route?: string | null;
+        };
+        Update: {
+          active?: boolean;
+          age_days?: number;
+          created_on?: string;
+          id?: never;
+          item_id?: number | null;
+          kind?: Database['public']['Enums']['treatment_kind'];
+          name?: string;
+          note?: string | null;
+          route?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'vaccine_plan_item_id_fkey';
+            columns: ['item_id'];
+            isOneToOne: false;
+            referencedRelation: 'items';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'vaccine_plan_item_id_fkey';
+            columns: ['item_id'];
+            isOneToOne: false;
+            referencedRelation: 'v_item_stock';
             referencedColumns: ['id'];
           },
         ];
@@ -1923,7 +1997,35 @@ export type Database = {
       sale_is_covered: { Args: { p_sale: number }; Returns: boolean };
       session_idle: { Args: { p_minutes: number }; Returns: boolean };
       session_state: { Args: { p_touch?: boolean }; Returns: string };
+      vaccines_due: {
+        Args: { p_date: string; p_days?: number };
+        Returns: {
+          block_code: string;
+          due_date: string;
+          flock_id: number;
+          given_by: string;
+          given_on: string;
+          item_id: number;
+          kind: Database['public']['Enums']['treatment_kind'];
+          name: string;
+          plan_id: number;
+          room_code: string;
+          route: string;
+          status: string;
+          treatment_id: number;
+        }[];
+      };
       void_sale: { Args: { p_reason: string; p_sale: number }; Returns: undefined };
+      water_drops: {
+        Args: { p_date: string };
+        Returns: {
+          d: string;
+          tank: string;
+          tank_id: number;
+          used: number;
+          usual: number;
+        }[];
+      };
     };
     Enums: {
       adjust_reason: 'opening' | 'bought_in' | 'damaged' | 'own_use' | 'count_correction';

@@ -37,6 +37,7 @@ export const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: '/today', label: 'Today', roles: ['staff'] },
   { href: '/eggs', label: 'Egg collection', roles: BOTH },
   { href: '/birds', label: 'Birds', roles: BOTH },
+  { href: '/vaccines', label: 'Vaccines', roles: BOTH },
   { href: '/stock', label: 'Egg stock', roles: BOTH },
   { href: '/sales', label: 'Sales', roles: BOTH },
   { href: '/payments', label: 'Payments', roles: BOTH },

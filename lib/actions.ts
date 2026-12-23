@@ -115,6 +115,51 @@ export async function recordBirdChange(_: State, f: FormData): Promise<State> {
   return result(error, done);
 }
 
+/** A line on the vaccination timetable, by the age of the birds (FR-BRD-07). Admin only, by the access rules. */
+export async function saveVaccinePlan(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const id = number(f, 'id');
+  const name = text(f, 'name');
+  const kind = pick(f, 'kind', 'treatment_kind') ?? 'vaccine';
+  const weeks = number(f, 'age_weeks');
+  const days = number(f, 'age_days');
+  if (!name) return { ok: false, message: 'Give the name of the vaccine or medicine.' };
+  if (weeks == null && days == null) return { ok: false, message: 'Give the age of the birds, in days or weeks.' };
+  const row = {
+    name,
+    kind,
+    age_days: Math.round((weeks ?? 0) * 7 + (days ?? 0)),
+    route: text(f, 'route'),
+    item_id: number(f, 'item_id'),
+    note: text(f, 'note'),
+    active: f.get('active') !== 'no',
+  };
+  const { error } = id
+    ? await db.from('vaccine_plan').update(row).eq('id', id)
+    : await db.from('vaccine_plan').insert(row);
+  if (error?.code === '42501') return { ok: false, message: 'Only the admin can change the timetable.' };
+  return result(error, id ? 'Timetable saved' : `${name} added to the timetable`);
+}
+/** Mark a dose on the timetable as given. It is saved as a treatment, so it shows on the room's card too. */
+export async function giveDose(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const plan = int(f, 'plan_id');
+  const { data: p } = await db.from('vaccine_plan').select('*, items(name)').eq('id', plan).maybeSingle();
+  if (!p) return { ok: false, message: 'That dose is no longer on the timetable.' };
+  const { error } = await db.from('treatments').insert({
+    flock_id: int(f, 'flock_id'),
+    treatment_date: date(f),
+    kind: p.kind,
+    item_id: p.item_id,
+    product_name: (p.items as { name: string } | null)?.name ?? p.name,
+    route: p.route,
+    note: text(f, 'note'),
+    plan_id: plan,
+  });
+  if (error?.code === '23505') return { ok: false, message: 'That dose is already marked as given for this room.' };
+  return result(error, `${p.name} marked as given`);
+}
+
 // ---------------------------------------------------------------- egg stock
 export async function gradeEggs(_: State, f: FormData): Promise<State> {
   const db = await createClient();
@@ -317,12 +362,51 @@ export async function saveSettings(_: State, f: FormData): Promise<State> {
           late_entry_days: int(f, 'late_entry_days'),
           unpaid_alert_days: int(f, 'unpaid_alert_days'),
           water_litres_per_1000: number(f, 'water_litres_per_1000') ?? 250,
+          water_drop_pct: number(f, 'water_drop_pct') ?? 30,
           updated_at: new Date().toISOString(),
         })
         .eq('id', true)
     ).error,
     'Settings saved',
   );
+}
+/** Where summaries are sent and what receipts show (FR-SUM-10, FR-SAL-10). */
+export async function saveContacts(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const phone = text(f, 'summary_whatsapp')?.replace(/[^\d+]/g, '') ?? null;
+  if (phone && !/^\+?\d{9,15}$/.test(phone))
+    return { ok: false, message: 'Write the WhatsApp number with the country code, such as +233 24 123 4567.' };
+  const email = text(f, 'summary_email');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, message: 'Check the email address.' };
+  return result(
+    (
+      await db
+        .from('settings')
+        .update({
+          farm_name: text(f, 'farm_name') ?? 'Terravi Farms',
+          farm_phone: text(f, 'farm_phone'),
+          summary_whatsapp: phone,
+          summary_email: email,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', true)
+    ).error,
+    'Saved',
+  );
+}
+/** Add or change a collection time (FR-EGG-02). Times in use are switched off, never removed. */
+export async function saveSlot(_: State, f: FormData): Promise<State> {
+  const db = await createClient();
+  const id = number(f, 'id');
+  const label = text(f, 'label');
+  const time = text(f, 'slot_time');
+  if (!label || !time || !/^\d{2}:\d{2}/.test(time)) return { ok: false, message: 'Give the name and the time.' };
+  const row = { label, slot_time: time, active: f.get('active') !== 'no' };
+  const { error } = id
+    ? await db.from('collection_slots').update(row).eq('id', id)
+    : await db.from('collection_slots').insert(row);
+  if (error?.code === '23505') return { ok: false, message: `There is already a collection called ${label}.` };
+  return result(error, id ? 'Collection time saved' : `${label} added to the egg book`);
 }
 export async function savePrice(_: State, f: FormData): Promise<State> {
   const db = await createClient();

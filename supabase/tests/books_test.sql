@@ -229,6 +229,38 @@ select pg_temp.eq('Old records: 29/11 eggs match the day''s egg book', (select e
 select pg_temp.fails('a sale cannot take more money than the amount to pay',
   $q$select public.create_sale(null, 'Walk-in', null, 'sale', null, null, '[{"size_id": 3, "crates": 2, "price": 60}]'::jsonb, 150, 'cash')$q$, 'more than');
 select pg_temp.eq('Old records: one row per day', (select count(*) from public.day_totals('2026-11-01', '2026-11-30')), 30::bigint);
+-- 4. Vaccination timetable and sudden water drop
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+create temp table b4f as select f.* from public.flocks f join public.rooms r on r.id = f.room_id where r.code = 'B4' and f.closed_on is null;
+insert into public.vaccine_plan (name, age_days, route, created_on)
+  select 'Test Newcastle', public.farm_today() - date_placed + age_days_at_placement - 1, 'drinking water', '2026-11-01' from b4f;
+insert into public.vaccine_plan (name, age_days, created_on)
+  select 'Test Gumboro', public.farm_today() - date_placed + age_days_at_placement + 1, '2026-11-01' from b4f;
+select pg_temp.eq('a dose due yesterday is late for B4', (select status from public.vaccines_due(public.farm_today()) where room_code = 'B4' and name = 'Test Newcastle'), 'overdue');
+select pg_temp.eq('a dose due tomorrow is coming soon', (select status from public.vaccines_due(public.farm_today()) where room_code = 'B4' and name = 'Test Gumboro'), 'soon');
+select pg_temp.eq('Needs attention names the late dose', (select severity || ' ' || message from public.current_alerts(public.farm_today()) where alert_key = 'vac:' || (select id from b4f) || ':' || (select id from public.vaccine_plan where name = 'Test Newcastle')),
+  'high B4: Test Newcastle was due on ' || to_char(public.farm_today() - 1, 'DD/MM/YYYY'));
+select pg_temp.eq('a flock that came in older does not show doses from before', (select count(*) from public.vaccines_due(public.farm_today()) where room_code = 'A5'), 0::bigint);
+select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
+select pg_temp.fails('staff cannot change the timetable', $q$insert into public.vaccine_plan (name, age_days) values ('x', 5)$q$, 'row-level security');
+create temp table dose as with i as (insert into public.treatments (flock_id, treatment_date, kind, product_name, plan_id)
+  select (select id from b4f), public.farm_today(), 'vaccine', 'Test Newcastle', id from public.vaccine_plan where name = 'Test Newcastle' returning id) select id from i;
+select pg_temp.eq('staff mark the dose as given', (select status from public.vaccines_due(public.farm_today()) where room_code = 'B4' and name = 'Test Newcastle'), 'given');
+select pg_temp.eq('and the warning goes', (select count(*) from public.current_alerts(public.farm_today()) where message like 'B4: Test Newcastle%'), 0::bigint);
+select pg_temp.fails('the same dose cannot be given twice', $q$insert into public.treatments (flock_id, treatment_date, kind, product_name, plan_id)
+  select (select id from b4f), public.farm_today(), 'vaccine', 'Test Newcastle', id from public.vaccine_plan where name = 'Test Newcastle'$q$, 'treatments_one_dose');
+select public.cancel_record('treatments', (select id from dose), 'Wrong room');
+select pg_temp.eq('a cancelled dose is due again', (select status from public.vaccines_due(public.farm_today()) where room_code = 'B4' and name = 'Test Newcastle'), 'overdue');
+select pg_temp.login('00000000-0000-0000-0000-0000000000a1');
+insert into public.water_tanks (name, capacity_litres) values ('Drop tank', 10000);
+insert into public.tank_readings (tank_id, read_at, level_litres, refill_litres)
+  select (select id from public.water_tanks where name = 'Drop tank'), ((public.farm_today() - g) + time '08:00') at time zone 'Africa/Accra', 5000,
+    case when g = 1 then 500 else 2000 end
+  from generate_series(9, 1, -1) g;
+select pg_temp.eq('water used yesterday is 500 L against 2,000 L a day', (select round(used) || '/' || round(usual) from public.water_drops(public.farm_today()) where tank = 'Drop tank'), '500/2000');
+select pg_temp.eq('Needs attention warns of the water drop', (select count(*) from public.current_alerts(public.farm_today()) where alert_key like 'wdrop:%' and message like 'Drop tank: 500 L used%'), 1::bigint);
+update public.settings set water_drop_pct = 80;
+select pg_temp.eq('a smaller drop than the setting does not warn', (select count(*) from public.water_drops(public.farm_today())), 0::bigint);
 select public.close_day(public.farm_today(), public.eggs_in_stock()::int, null);
 select pg_temp.login('00000000-0000-0000-0000-0000000000a2');
 select pg_temp.fails('closed day is locked for workers', $q$insert into public.egg_collections (room_id, collect_date, slot_id, eggs) select r.id, public.farm_today(), 4, 5 from public.rooms r where code='B1'$q$, 'closed');

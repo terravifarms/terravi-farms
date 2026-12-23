@@ -18,6 +18,7 @@ export default async function Today() {
     { data: sales },
     { data: stock },
     { data: waiting },
+    { data: doses },
   ] = await Promise.all([
     db.rpc('room_day', { p_date: date }),
     db.from('collection_slots').select('id, label, slot_time').eq('active', true).order('slot_time'),
@@ -27,7 +28,12 @@ export default async function Today() {
     db.from('v_sales').select('crates, status').eq('sale_date', date).neq('status', 'void'),
     db.rpc('eggs_in_stock'),
     db.from('payments').select('id').eq('status', 'reported').neq('method', 'cash'),
+    db.rpc('vaccines_due', { p_date: date, p_days: 0 }),
   ]);
+  // Doses due today or late, and those given today (FR-BRD-07)
+  const dueToday = ((doses ?? []) as { status: string; given_on: string | null }[]).filter(
+    (d) => d.status === 'overdue' || d.status === 'today' || d.given_on === date,
+  );
   const list = (rooms ?? []) as Room[];
   const laying = list.filter((r) => r.stage === 'laying');
   const now = new Date().toISOString().slice(11, 16);
@@ -51,6 +57,17 @@ export default async function Today() {
       href: '/birds',
       due: now >= '16:00',
     },
+    ...(dueToday.length
+      ? [
+          {
+            label: 'Vaccines and medicine due',
+            done: dueToday.filter((d) => d.status === 'given').length,
+            of: dueToday.length,
+            href: '/vaccines',
+            due: true,
+          },
+        ]
+      : []),
     ...(tanks?.length
       ? [
           { label: 'Water, morning reading', done: am.size, of: tanks.length, href: '/water', due: now >= '06:00' },

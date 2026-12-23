@@ -117,7 +117,10 @@ export default async function Sales({
                     <td>
                       <Day d={s.sale_date} />
                       <br />
-                      <span className="empty">No. {s.id}</span>
+                      <span className="empty">No. {s.id}</span>{' '}
+                      <Link className="link" href={`/sales/${s.id}/receipt`}>
+                        Receipt
+                      </Link>
                       {isBoss(me) && (
                         <span className="by">
                           <br />

@@ -1,7 +1,17 @@
 import Link from 'next/link';
 import { ActionForm } from '@/components/action-form';
 import { Field, Head } from '@/components/ui';
-import { addRoom, addUser, placeFlock, savePrice, saveSettings, updateFlock, updateUser } from '@/lib/actions';
+import {
+  addRoom,
+  addUser,
+  placeFlock,
+  saveContacts,
+  savePrice,
+  saveSettings,
+  saveSlot,
+  updateFlock,
+  updateUser,
+} from '@/lib/actions';
 import { ROLE_NAME, pageFor } from '@/lib/auth';
 import { resetCode } from '@/lib/sign-in';
 import { day, num, today } from '@/lib/format';
@@ -27,6 +37,7 @@ export default async function Settings() {
     { data: flocks },
     { data: users },
     { data: codes },
+    { data: slots },
   ] = await Promise.all([
     db.from('settings').select('*').single(),
     db.from('egg_sizes').select('*').order('sort'),
@@ -35,6 +46,7 @@ export default async function Settings() {
     db.from('flocks').select('*').is('closed_on', null),
     db.from('profiles').select('*').order('created_at'),
     db.rpc('login_codes'),
+    db.from('collection_slots').select('*').order('slot_time'),
   ]);
   const hasCode = new Set((codes ?? []).filter((c) => c.has_code).map((c) => c.user_id));
   const inRoom = new Map(flocks?.map((f) => [f.room_id, f]));
@@ -274,9 +286,77 @@ export default async function Settings() {
             {n('late_entry_days', 'Days back staff can enter', s?.late_entry_days)}
             {n('unpaid_alert_days', 'Warn when unpaid for (days)', s?.unpaid_alert_days)}
             {n('water_litres_per_1000', 'Water per 1,000 birds (L a day)', s?.water_litres_per_1000)}
+            {n('water_drop_pct', 'Warn when a tank uses less water than usual by (%)', s?.water_drop_pct)}
           </div>
         </ActionForm>
         <p className="empty">1 crate = {num(s?.crate_size)} eggs.</p>
+      </section>
+      <section className="card scroll">
+        <h2>Collection times</h2>
+        <p className="empty">
+          The egg book has one column for each collection that is on. A time that is no longer used can be switched off.
+          Its old counts stay.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Name in the egg book</th>
+              <th>Time</th>
+              <th>On</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {(slots ?? []).map((c) => (
+              <tr key={c.id}>
+                <td colSpan={4}>
+                  <ActionForm action={saveSlot} button="Save" className="inline" tone="quiet" reset={false}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <input name="label" defaultValue={c.label} aria-label="Name" required />
+                    <input
+                      name="slot_time"
+                      type="time"
+                      defaultValue={c.slot_time.slice(0, 5)}
+                      aria-label="Time"
+                      required
+                    />
+                    <select name="active" defaultValue={c.active ? 'yes' : 'no'} aria-label="On">
+                      <option value="yes">On</option>
+                      <option value="no">Off</option>
+                    </select>
+                  </ActionForm>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ActionForm action={saveSlot} button="Add collection time" className="inline">
+          <input name="label" placeholder="e.g. 3 pm" aria-label="Name" required />
+          <input name="slot_time" type="time" aria-label="Time" required />
+        </ActionForm>
+      </section>
+      <section className="card">
+        <h2>Receipts and summaries</h2>
+        <ActionForm action={saveContacts} button="Save" reset={false}>
+          <div className="cols">
+            <Field label="Farm name on receipts">
+              <input name="farm_name" defaultValue={s?.farm_name ?? ''} />
+            </Field>
+            <Field label="Farm phone on receipts">
+              <input name="farm_phone" defaultValue={s?.farm_phone ?? ''} inputMode="tel" />
+            </Field>
+            <Field label="Send summaries to WhatsApp number" hint="With the country code, e.g. +233 24 123 4567">
+              <input name="summary_whatsapp" defaultValue={s?.summary_whatsapp ?? ''} inputMode="tel" />
+            </Field>
+            <Field label="Send summaries to email">
+              <input name="summary_email" type="email" defaultValue={s?.summary_email ?? ''} />
+            </Field>
+          </div>
+        </ActionForm>
+        <p className="empty">
+          The Summary page then has &quot;Send by WhatsApp&quot; and &quot;Send by email&quot; buttons with the summary
+          written out. The phone or computer opens the message; press send.
+        </p>
       </section>
     </>
   );

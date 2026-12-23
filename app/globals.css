@@ -1102,3 +1102,14 @@ input.code {
 .field small {
   display: block;
 }
+.receipt {
+  max-width: 560px;
+}
+.receipt header {
+  text-align: center;
+  border-bottom: 1px dashed var(--rule);
+  margin-bottom: 10px;
+}
+.receipt header p {
+  margin: 2px 0 8px;
+}

@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { PrintButton } from '@/components/live';
-import { Trend } from '@/components/trend';
+import { Trend, type DayRow } from '@/components/trend';
 import { Crates, Empty, Head } from '@/components/ui';
 import { pageFor } from '@/lib/auth';
+import { emailLink, whatsappLink } from '@/lib/share';
 import { cedis, cratesText, day, num, pct, pickDate, today } from '@/lib/format';
 import type { PeriodSummary } from '@/lib/database';
 
@@ -58,13 +59,15 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
   const cur = period(mode, date);
   const to = cur.end > today() ? today() : cur.end;
   const prev = period(mode, addDays(cur.from, -1));
-  const [{ data: a, error }, { data: b }, { data: owed }, { data: low }, { data: set }] = await Promise.all([
-    db.rpc('period_summary', { p_from: cur.from, p_to: to }),
-    db.rpc('period_summary', { p_from: prev.from, p_to: prev.end }),
-    db.from('v_customer_balances').select('name, balance').gt('balance', 0).order('balance', { ascending: false }),
-    db.from('v_item_stock').select('name, balance, unit, min_level').gt('min_level', 0),
-    db.from('settings').select('water_litres_per_1000').single(),
-  ]);
+  const [{ data: a, error }, { data: b }, { data: owed }, { data: low }, { data: set }, { data: days }] =
+    await Promise.all([
+      db.rpc('period_summary', { p_from: cur.from, p_to: to }),
+      db.rpc('period_summary', { p_from: prev.from, p_to: prev.end }),
+      db.from('v_customer_balances').select('name, balance').gt('balance', 0).order('balance', { ascending: false }),
+      db.from('v_item_stock').select('name, balance, unit, min_level').gt('min_level', 0),
+      db.from('settings').select('water_litres_per_1000, farm_name, summary_whatsapp, summary_email').single(),
+      db.rpc('day_totals', { p_from: cur.from, p_to: to }),
+    ]);
   if (error) throw new Error(error.message);
   const s = a as S,
     p = b as S;
@@ -156,6 +159,20 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
       : mode === 'week'
         ? `Week of ${day(s.from)}`
         : new Date(s.from).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  // FR-SUM-10: the summary written out, for the manager to send by WhatsApp or email
+  const subject = `${set?.farm_name ?? 'Terravi Farms'}: ${word} summary, ${title}`;
+  const message = [
+    subject,
+    `${day(s.from)} to ${day(to)}`,
+    `Eggs collected: ${num(s.eggs)} (${cratesText(s.eggs)})`,
+    `Laying: ${pct(s.production)}`,
+    `Deaths: ${num(s.deaths)}`,
+    `Crates sold: ${num(s.crates_sold)}, worth ${cedis(s.sales_value)}`,
+    `Money received: ${cedis(received)}`,
+    `Customers owe: ${cedis(owedNow)}`,
+    `Eggs in the store: ${cratesText(s.stock_end)}`,
+    ...(notes.length ? ['', 'To look at:', ...notes.map((n) => `- ${n.text}`)] : []),
+  ].join('\n');
   return (
     <>
       <Head title={`Summary: ${title}`}>
@@ -175,6 +192,12 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
           </Link>
         )}
         <PrintButton />
+        <a className="btn quiet" href={whatsappLink(message, set?.summary_whatsapp)} target="_blank" rel="noreferrer">
+          Send by WhatsApp
+        </a>
+        <a className="btn quiet" href={emailLink(set?.summary_email, subject, message)}>
+          Send by email
+        </a>
       </Head>
       <p className="empty">
         {day(s.from)} to {day(to)}
@@ -265,8 +288,8 @@ export default async function Summary({ searchParams }: { searchParams: Promise<
       </section>
       {mode !== 'day' && (
         <section className="card">
-          <h2>Eggs collected each day</h2>
-          <Trend rows={s.daily} />
+          <h2>Each day</h2>
+          <Trend rows={((days ?? []) as DayRow[]).toReversed()} />
         </section>
       )}
       <div className="two">
