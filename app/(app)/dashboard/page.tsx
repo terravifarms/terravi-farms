@@ -148,6 +148,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           )}
         </section>
       </div>
+      <MoneyCard db={db} date={date} />
       <section className="card">
         <h2>Rooms</h2>
         <p className="key">Darker green means more eggs per 100 birds. A red outline means deaths were recorded.</p>
@@ -208,5 +209,113 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </section>
       </div>
     </>
+  );
+}
+
+type Db = Awaited<ReturnType<typeof pageFor>>['db'];
+const DUTY: Record<string, string> = { 'duty:ssnit': 'SSNIT', 'duty:paye': 'PAYE', 'duty:vat': 'VAT' };
+
+/** Money at a glance (phase 3): each account on the day, the month so far, and what the farm owes. */
+async function MoneyCard({ db, date }: { db: Db; date: string }) {
+  const month = date.slice(0, 8) + '01';
+  const [{ data: flow }, { data: pl }, { data: spent }, { data: sup }, { data: duty }] = await Promise.all([
+    db.rpc('cash_flow', { p_from: date, p_to: date }),
+    db.rpc('profit_loss', { p_from: month, p_to: date }),
+    db.from('expenses').select('amount').eq('expense_date', date).is('cancelled_at', null),
+    db.from('v_supplier_balances').select('owed').gt('owed', 0),
+    db
+      .from('v_ledger')
+      .select('ledger_key, debit, credit')
+      .in('ledger_key', Object.keys(DUTY))
+      .eq('cancelled', false)
+      .lte('entry_date', date),
+  ]);
+  const rows = flow ?? [];
+  const sum = (k: 'money_in' | 'money_out' | 'end_balance') => rows.reduce((t, r) => t + Number(r[k]), 0);
+  const earned = (pl ?? []).filter((r) => r.ledger_group === 'income').reduce((t, r) => t + Number(r.amount), 0);
+  const costs = (pl ?? []).filter((r) => r.ledger_group === 'expense').reduce((t, r) => t + Number(r.amount), 0);
+  const owedSuppliers = (sup ?? []).reduce((t, r) => t + Number(r.owed), 0);
+  const owedDuty = Object.entries(DUTY)
+    .map(([k, label]) => ({
+      label,
+      v: (duty ?? []).filter((l) => l.ledger_key === k).reduce((t, l) => t + Number(l.credit) - Number(l.debit), 0),
+    }))
+    .filter((d) => Math.abs(d.v) >= 0.005);
+  const spentToday = (spent ?? []).reduce((t, e) => t + Number(e.amount), 0);
+  const isToday = date === today();
+  return (
+    <section className="card scroll">
+      <h2>
+        Money <small className="empty">{isToday ? 'today' : `on ${day(date)}`}</small>
+      </h2>
+      <div className="two">
+        <table>
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th className="n">In</th>
+              <th className="n">Out</th>
+              <th className="n">{isToday ? 'Balance now' : 'Balance that evening'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.account_id}>
+                <td>{r.account}</td>
+                <td className="n">{Number(r.money_in) ? cedis(r.money_in) : '–'}</td>
+                <td className="n">{Number(r.money_out) ? cedis(r.money_out) : '–'}</td>
+                <td className="n">
+                  <b className={Number(r.end_balance) < 0 ? 'bad' : ''}>{cedis(r.end_balance)}</b>
+                </td>
+              </tr>
+            ))}
+            <tr className="total">
+              <td>All accounts</td>
+              <td className="n">{cedis(sum('money_in'))}</td>
+              <td className="n">{cedis(sum('money_out'))}</td>
+              <td className="n">{cedis(sum('end_balance'))}</td>
+            </tr>
+          </tbody>
+        </table>
+        <table>
+          <tbody>
+            <tr>
+              <td>Expenses recorded {isToday ? 'today' : 'that day'}</td>
+              <td className="n">{cedis(spentToday)}</td>
+            </tr>
+            <tr>
+              <td>Earned this month, to {day(date)}</td>
+              <td className="n">{cedis(earned)}</td>
+            </tr>
+            <tr>
+              <td>Spending this month</td>
+              <td className="n">{cedis(costs)}</td>
+            </tr>
+            <tr className="total">
+              <td>{earned - costs >= 0 ? 'Profit' : 'Loss'} this month so far</td>
+              <td className="n">
+                <b className={earned - costs < 0 ? 'bad' : ''}>{cedis(Math.abs(earned - costs))}</b>
+              </td>
+            </tr>
+            <tr>
+              <td>The farm owes suppliers (now)</td>
+              <td className="n">
+                {owedSuppliers > 0 ? <Link href="/expenses">{cedis(owedSuppliers)}</Link> : cedis(0)}
+              </td>
+            </tr>
+            {owedDuty.map((d) => (
+              <tr key={d.label}>
+                <td>{d.label} owed</td>
+                <td className="n">{cedis(d.v)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="key">
+        <Link href={`/money${isToday ? '' : `?date=${date}`}`}>Each entry on Money</Link> ·{' '}
+        <Link href="/books">Books</Link> · <Link href="/costs">Cost of one crate</Link>
+      </p>
+    </section>
   );
 }

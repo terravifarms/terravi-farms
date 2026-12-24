@@ -106,6 +106,7 @@ Nobody types a balance or a book entry. The view `ledger_lines` in `202612250900
 - Feed, medicine and crates bought through Expenses go onto the stock card with their cost for each unit. They count as spending when they leave the store, at the cost they had that day.
 - Cash payments go into the first cash box, MoMo into the first MoMo wallet, bank and cheques into the first bank account. Birds sold go into the cash box.
 - Staff may record expenses paid from the cash box, or bought on credit. Only the main admin pays suppliers, pays from MoMo or the bank, moves money, pays wages and sees the balances and books.
+- The dashboard's Money card shows each account's money in and out on the chosen day and its balance that evening, this month's profit or loss so far, and what the farm owes suppliers, SSNIT, PAYE and VAT.
 - Tax is off at the start. When it is switched on (Tax page), the rate is added to each new sale and printed on the receipt. Change them in a **new** migration file. Do not edit one that has already been run.
 
 ## Before the farm uses it
