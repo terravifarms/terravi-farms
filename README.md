@@ -109,6 +109,10 @@ Nobody types a balance or a book entry. The view `ledger_lines` in `202612250900
 - The dashboard's Money card shows each account's money in and out on the chosen day and its balance that evening, this month's profit or loss so far, and what the farm owes suppliers, SSNIT, PAYE and VAT.
 - Tax is off at the start. When it is switched on (Tax page), the rate is added to each new sale and printed on the receipt. Change them in a **new** migration file. Do not edit one that has already been run.
 
+## Browser protection
+
+`next.config.ts` sends safety rules with every page. The browser may load scripts, styles and pictures only from the app itself, and may talk only to the app and the farm's Supabase project (set by `NEXT_PUBLIC_SUPABASE_URL`). The app cannot be shown inside another site, and camera, microphone and location are switched off. On the live HTTPS site the browser is also told to use HTTPS only, for two years. Downloads under `/api` are never cached. If a new outside service is added later, its address must be added to these rules.
+
 ## Before the farm uses it
 
 - Put in a fresh bird count for every room (Birds > Change the number of birds > Counted again). The seed uses the counts written on 29/11/2026.
