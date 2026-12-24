@@ -56,6 +56,36 @@ export default async function Vaccines() {
     .filter((r) => r.status === 'given')
     .sort((a, b) => (b.given_on ?? '').localeCompare(a.given_on ?? ''));
   const count = (s: Due['status']) => open.filter((r) => r.status === s).length;
+  // One row per dose and due day: rooms of the same age get the dose together.
+  const ORDER = { overdue: 0, today: 1, soon: 2, later: 3, given: 4 };
+  const groups = [
+    ...open
+      .reduce((m, r) => {
+        const key = `${r.plan_id}|${r.due_date}`;
+        const g = m.get(key) ?? { ...r, key, rooms: [] as Due[] };
+        g.rooms.push(r);
+        return m.set(key, g);
+      }, new Map<string, Due & { key: string; rooms: Due[] }>())
+      .values(),
+  ]
+    .map((g) => ({
+      ...g,
+      rooms: g.rooms.toSorted((a, b) => a.room_code.localeCompare(b.room_code, 'en', { numeric: true })),
+    }))
+    .toSorted(
+      (a, b) =>
+        ORDER[a.status] - ORDER[b.status] || a.due_date.localeCompare(b.due_date) || a.name.localeCompare(b.name),
+    );
+  const givenGroups = [
+    ...given
+      .reduce((m, r) => {
+        const key = `${r.plan_id}|${r.given_on}|${r.given_by}`;
+        const g = m.get(key) ?? { ...r, key, rooms: [] as string[] };
+        g.rooms.push(r.room_code);
+        return m.set(key, g);
+      }, new Map<string, Due & { key: string; rooms: string[] }>())
+      .values(),
+  ];
   return (
     <>
       <Head title="Vaccines" />
@@ -72,44 +102,57 @@ export default async function Vaccines() {
       <section className="card scroll">
         <h2>Due in the rooms</h2>
         <p className="empty">
-          Each dose is due when the birds reach the age on the timetable. When it is given, press Given. It is then
-          saved on the room&apos;s card, with the egg wait if the product has one.
+          Each dose is due when the birds reach the age on the timetable. When it is given, tick the rooms that had it
+          and press Given. It is then saved on the room&apos;s card, with the egg wait if the product has one.
         </p>
-        {open.length ? (
+        {groups.length ? (
           <table>
             <thead>
               <tr>
-                <th>Room</th>
                 <th>Dose</th>
                 <th>Due</th>
-                <th />
+                <th>Rooms</th>
               </tr>
             </thead>
             <tbody>
-              {open.map((r) => (
-                <tr key={`${r.flock_id}-${r.plan_id}`}>
+              {groups.map((g) => (
+                <tr key={g.key}>
                   <td>
-                    <Link href={`/birds/${r.flock_id}`}>
-                      <b>{r.room_code}</b>
-                    </Link>
-                  </td>
-                  <td>
-                    {r.name}
-                    <small className="empty">
-                      {' '}
-                      {KIND[r.kind]}
-                      {r.route ? `, ${r.route}` : ''}
+                    <b>{g.name}</b>
+                    <small className="empty" style={{ display: 'block' }}>
+                      {KIND[g.kind]}
+                      {g.route ? `, ${g.route}` : ''}
                     </small>
                   </td>
                   <td>
-                    <span className={`tag ${TAG[r.status][0]}`}>{TAG[r.status][1]}</span> {day(r.due_date)}
+                    <span className={`tag ${TAG[g.status][0]}`}>{TAG[g.status][1]}</span> {day(g.due_date)}
                   </td>
                   <td>
-                    {r.status !== 'later' && (
-                      <ActionForm action={giveDose} button="Given" className="inline" tone="quiet">
-                        <input type="hidden" name="flock_id" value={r.flock_id} />
-                        <input type="hidden" name="plan_id" value={r.plan_id} />
+                    {g.status === 'later' ? (
+                      <span>
+                        {g.rooms.map((r, i) => (
+                          <span key={r.flock_id}>
+                            {i ? ', ' : ''}
+                            <Link href={`/birds/${r.flock_id}`}>{r.room_code}</Link>
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <ActionForm
+                        action={giveDose}
+                        button={g.rooms.length > 1 ? `Given in the rooms ticked` : `Given in ${g.rooms[0].room_code}`}
+                        className="form"
+                        tone="quiet"
+                      >
+                        <input type="hidden" name="plan_id" value={g.plan_id} />
                         <input type="hidden" name="date" value={today()} />
+                        <div className="choices">
+                          {g.rooms.map((r) => (
+                            <label key={r.flock_id} className="check">
+                              <input type="checkbox" name="flock_id" value={r.flock_id} defaultChecked /> {r.room_code}
+                            </label>
+                          ))}
+                        </div>
                       </ActionForm>
                     )}
                   </td>
@@ -136,10 +179,10 @@ export default async function Vaccines() {
           <h2>Given</h2>
           <table>
             <tbody>
-              {given.map((r) => (
-                <tr key={`${r.flock_id}-${r.plan_id}`}>
-                  <td>{r.room_code}</td>
+              {givenGroups.map((r) => (
+                <tr key={r.key}>
                   <td>{r.name}</td>
+                  <td>{r.rooms.join(', ')}</td>
                   <td>{r.given_on ? day(r.given_on) : ''}</td>
                   <td className="empty">{name.get(r.given_by) ?? ''}</td>
                 </tr>

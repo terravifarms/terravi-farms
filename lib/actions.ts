@@ -146,18 +146,31 @@ export async function giveDose(_: State, f: FormData): Promise<State> {
   const plan = int(f, 'plan_id');
   const { data: p } = await db.from('vaccine_plan').select('*, items(name)').eq('id', plan).maybeSingle();
   if (!p) return { ok: false, message: 'That dose is no longer on the timetable.' };
-  const { error } = await db.from('treatments').insert({
-    flock_id: int(f, 'flock_id'),
-    treatment_date: date(f),
-    kind: p.kind,
-    item_id: p.item_id,
-    product_name: (p.items as { name: string } | null)?.name ?? p.name,
-    route: p.route,
-    note: text(f, 'note'),
-    plan_id: plan,
-  });
-  if (error?.code === '23505') return { ok: false, message: 'That dose is already marked as given for this room.' };
-  return result(error, `${p.name} marked as given`);
+  // One or more rooms: rooms of the same age get the dose together.
+  const flocks = [
+    ...new Set(
+      f
+        .getAll('flock_id')
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  ];
+  if (!flocks.length) return { ok: false, message: 'Tick the rooms that had the dose.' };
+  const { error } = await db.from('treatments').insert(
+    flocks.map((flock_id) => ({
+      flock_id,
+      treatment_date: date(f),
+      kind: p.kind,
+      item_id: p.item_id,
+      product_name: (p.items as { name: string } | null)?.name ?? p.name,
+      route: p.route,
+      note: text(f, 'note'),
+      plan_id: plan,
+    })),
+  );
+  if (error?.code === '23505')
+    return { ok: false, message: 'One of these rooms already has that dose marked as given. Reload the page.' };
+  return result(error, `${p.name} marked as given in ${flocks.length} room${flocks.length === 1 ? '' : 's'}`);
 }
 
 // ---------------------------------------------------------------- egg stock

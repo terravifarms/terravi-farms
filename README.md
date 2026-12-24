@@ -120,7 +120,7 @@ Nobody types a balance or a book entry. The view `ledger_lines` in `202612250900
 - Set up the admin's phone code, and keep the backup codes somewhere safe, away from the phone.
 - Install the app on the farm PC, each tablet and the manager's phone.
 - Ask the vet how many days eggs must not be sold after each medicine, and enter it on the item.
-- Ask the vet for the vaccination timetable and enter it on the Vaccines page, by the age of the birds.
+- Ask the vet for the vaccination timetable and enter it on the Vaccines page, by the age of the birds. Rooms of the same age are listed together under each dose: untick any room that did not get it, then press Given once.
 - In Settings, check the collection times, and fill in the farm phone for receipts and where summaries are sent.
 - On Money, choose the books start day and type what was in the cash box, the MoMo wallet and the bank on that day. Add the suppliers with what the farm owed them that day.
 - Put the cost for each unit on every supply (or buy it through Expenses), so farm costs have no "No cost yet".
